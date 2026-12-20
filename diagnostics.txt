@@ -1,0 +1,16 @@
+Video 1 frames   1 changes   |   Audio 0 packets   peak 0/32768   gaps 0   clock errors 0
+Audio end minus video: -- ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 18 frames   16 changes   |   Audio 102 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 61 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 34 frames   30 changes   |   Audio 203 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 80 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 51 frames   46 changes   |   Audio 304 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 19 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 67 frames   61 changes   |   Audio 406 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 68 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 83 frames   76 changes   |   Audio 506 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 72 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 100 frames   93 changes   |   Audio 607 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 7 ms   |   Local feed  FRCS.v2   |   Close to stop
+Video 116 frames   108 changes   |   Audio 709 packets   peak 1/32768   gaps 0   clock errors 0
+Audio end minus video: 23 ms   |   Local feed  FRCS.v2   |   Close to stop
