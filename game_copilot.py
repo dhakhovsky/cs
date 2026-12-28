@@ -219,6 +219,9 @@ def main():
     jobs = queue.Queue(1)
     state = [0,False]
     threading.Thread(target=worker,args=(jobs,key,state),daemon=True).start()
+    bridge = None
+    voice_held = False
+    print('F7 opens optional paid voice conversation. Switch back to CS and press F8.')
     print('Cloud' if key else 'Local only','| Focus CS. F8 start/pause. F9 quit. Jump:',args.jump,flush=True)
     active = held = False
     rows,frames = [],[]
@@ -227,11 +230,24 @@ def main():
         focused = win.focused()
         if focused and win.down(120):
             break
+        voice_key = focused and win.down(118)
+        if voice_key and not voice_held:
+            from voice_bridge import Bridge, sample
+            if bridge is None:
+                bridge = Bridge()
+            bridge.publish(False)
+            active = False
+            state[0]+=1
+            bridge.open()
+        voice_held = voice_key
         pressed = focused and win.down(119)
         if (pressed and not held) or (active and not focused):
             active = focused and not active
             state[0]+=1
             rows,frames = [],[]
+            if bridge:
+                bridge.publish(active)
+            offset = 0
             previous = ()
             start = win.clock()
             last = -1000
@@ -249,7 +265,19 @@ def main():
                 if f and f[0]>=start and (not frames or (f[0]-start)//10000>frames[-1][0]):
                     frames.append(((f[0]-start)//10000,peak(win.read,now),f[1]))
                     last = ms
-            if ms>=5000:
+            if bridge and ms>=1000:
+                if not frames or ms-last>1300:
+                    bridge.publish(False)
+                    active=False
+                    print('No fresh FRCS frame. Check preview and press F8.')
+                    continue
+                packet=sample(rows,frames,args.jump,previous,offset)
+                previous=keys
+                offset+=ms
+                if win.focused():
+                    bridge.publish(True,packet)
+                start,last,rows,frames=now,-1000,[],[]
+            elif ms>=5000:
                 stats = summarize(rows,args.jump,previous)
                 previous = keys
                 print('Frames:',len(frames),stats,flush=True)
@@ -261,6 +289,8 @@ def main():
                 start,last,rows,frames = now,-1000,[],[]
         time.sleep(.008 if active else .04)
     state[0]+=1
+    if bridge:
+        bridge.close()
 
 if __name__=='__main__':
     main()

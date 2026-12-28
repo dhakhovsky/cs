@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game Copilot · Voice</title>
+<style>
+body{background:#0d151b;color:#ecf2f4;font:17px/1.55 system-ui;margin:8vh auto;max-width:660px;padding:20px}
+small,h2{color:#7ce0cd;font-size:13px;letter-spacing:2px;text-transform:uppercase}
+h1{font-size:42px;margin:6px 0}p{color:#becbd6}
+section{padding:22px;border:1px solid #344653;background:#16232d;border-radius:18px}
+input,button{font:inherit;padding:12px;border:1px solid #587080;border-radius:9px}
+input{width:100%;box-sizing:border-box;background:#091219;color:white}
+button{background:#7ce0cd;font-weight:650;cursor:pointer;margin:14px 6px 0 0}
+button:disabled{opacity:.45;cursor:default}#stop{color:white;background:transparent}
+#status{color:#7ce0cd}#log{white-space:pre-wrap}
+</style>
+<small>Game Copilot / CS 1.6</small>
+<h1>Voice practice</h1>
+<p>Use headphones. Connect here, return to CS and press <b>F8</b> to talk.
+Try “Watch my next five attempts, then tell me one thing to change.” Start on the beep.</p>
+<section>
+<label for="key">OpenAI API key</label>
+<input type="password" id="key" autocomplete="off" placeholder="Leave blank if OPENAI_API_KEY is set">
+<p>Uses paid OpenAI Realtime. While active, your mic streams to OpenAI. Questions and drill reviews include selected game screenshots, visible chat, movement inputs and game audio levels. Your key stays out of the game feed.</p>
+<button id="connect">Connect voice</button><button id="stop" disabled>Disconnect</button>
+<p id="status" role="status">Disconnected</p>
+<div id="metrics"></div>
+</section>
+<p>F8 pauses sharing. Switching away from CS also mutes the mic. F9 in CS quits. Pausing keeps this call open. Disconnect to release your mic.</p>
+<h2>Session notes</h2><div id="log"></div>
+<audio id="speaker" autoplay></audio>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const token=location.hash.slice(1)
+const post=(path,body,signal)=>fetch(path,{method:'POST',headers:{'X-Copilot':token},body,signal})
+const statusText=text=>el('status').textContent=text
+const note=text=>el('log').textContent=(text+'\n'+el('log').textContent).slice(0,3600)
+const sum=(list,key)=>list.reduce((n,r)=>n+r[key],0)
+function summary(list) {
+  return {paired:sum(list,'paired_samples'),single_key_turns:sum(list,'turning_with_one_strafe'),
+    both:sum(list,'both_samples'),forward:sum(list,'forward_samples'),samples:sum(list,'samples')}
+}
+class Practice {
+  constructor(){this.rows=[];this.history=[];this.watch=null}
+  begin(n){this.watch={goal:Math.min(20,Math.max(1,Math.round(Number(n)||5))),hits:[],rows:[],last:-Infinity}}
+  ingest(s){
+    this.rows.push(s)
+    if(this.rows.length>30)this.rows.shift()
+    const w=this.watch
+    if(!w)return
+    w.rows.push(s)
+    for(const t of s.attempt_ms){
+      if(t-w.last>=240 && w.hits.length<w.goal)w.hits.push(t)
+      w.last=t
+    }
+    if(w.hits.length===w.goal || w.rows.length>=45){
+      const result={requested:w.goal,estimated_bursts:w.hits,totals:summary(w.rows),
+        timed_out:w.hits.length<w.goal}
+      this.watch=null
+      if(w.hits.length){
+        this.history.push(result)
+        if(this.history.length>5)this.history.shift()
+      }
+      return result
+    }
+  }
+  context(reason){
+    const recent=this.rows.slice(-6)
+    const overview=this.rows.map(({jpeg,controls,...v})=>v)
+    const info={reason,watching:this.watch?.goal||0,completed_drills:this.history,
+      recent_seconds:overview,columns:['ms','keys','dx','dy','wheel'],
+      recent_controls:recent.flatMap(r=>r.controls)}
+    const parts=[{type:'input_text',text:'Practice observations only. '+JSON.stringify(info)}]
+    for(const r of recent.filter((_,i)=>(recent.length-1-i)%2===0)){
+      if(r.jpeg && r.jpeg.length<85000)parts.push({type:'input_text',text:'Frame at '+r.frame_ms+' ms'},
+        {type:'input_image',image_url:'data:image/jpeg;base64,'+r.jpeg})
+    }
+    return parts
+  }
+}
+let live=null
+function stop(message='Disconnected'){
+  const c=live
+  live=null
+  if(c){
+    clearInterval(c.timer)
+    c.abort.abort()
+    c.mic?.getTracks().forEach(t=>t.stop())
+    c.pc.close()
+    c.audio?.close()
+  }
+  el('speaker').srcObject=null
+  el('connect').disabled=false
+  el('stop').disabled=true
+  statusText(message)
+}
+function send(c,event){
+  if(live!==c || c.dc.readyState!=='open')return
+  c.dc.send(JSON.stringify(event))
+}
+function share(c,active){
+  if(active===c.active)return
+  c.active=active
+  c.track.enabled=active
+  el('speaker').muted=!active
+  if(!active){
+    c.practice.rows=[]
+    c.practice.watch=null
+    c.pending=null
+    c.speaking=false
+    if(c.busy)send(c,{type:'response.cancel'})
+    send(c,{type:'input_audio_buffer.clear'})
+    send(c,{type:'output_audio_buffer.clear'})
+  }
+  statusText(active?'Live · microphone on':'Muted · focus CS and press F8')
+}
+function respond(c){
+  if(!c.active || c.busy || c.speaking || !c.pending)return
+  const reason=c.pending
+  c.pending=null
+  c.busy=true
+  const parts=c.practice.context(reason)
+  // Keep each message under the SCTP limit, including on smaller browser transports.
+  const limit=Math.min(100000,c.pc.sctp?.maxMessageSize||64000)
+  for(const part of parts){
+    if(JSON.stringify(part).length+256>limit)continue
+    send(c,{type:'conversation.item.create',item:{type:'message',role:'user',content:[part]}})
+  }
+  send(c,{type:'response.create'})
+}
+function receive(c,e){
+  if(live!==c)return
+  switch(e.type){
+    case 'input_audio_buffer.speech_started':
+      c.speaking=true
+      break
+    case 'input_audio_buffer.committed':
+      c.speaking=false
+      if(c.active){c.pending=c.pending||'Answer the latest spoken question.';respond(c)}
+      break
+    case 'response.output_audio_transcript.done':
+      if(e.transcript)note(e.transcript)
+      break
+    case 'response.done':
+      c.busy=false
+      if(e.response.status==='failed'){
+        note(e.response.status_details?.error?.message||'Response failed. Check billing.')
+      }
+      for(const item of e.response.output||[]){
+        if(item.type!=='function_call'||e.response.status!=='completed'||!c.active)continue
+        let result='Unknown function'
+        if(item.name==='watch_attempts'){
+          c.practice.begin(JSON.parse(item.arguments).count)
+          if(c.audio){
+            const tone=c.audio.createOscillator(), volume=c.audio.createGain()
+            volume.gain.value=0.035
+            tone.connect(volume).connect(c.audio.destination)
+            tone.frequency.value=740
+            tone.start()
+            tone.stop(c.audio.currentTime+.12)
+          }
+          result='Watching '+c.practice.watch.goal+' new jump bursts. Wait silently.'
+        }else if(item.name==='stop_watch'){
+          c.practice.watch=null
+          result='Observation stopped.'
+          c.pending='Acknowledge cancellation briefly.'
+        }
+        send(c,{type:'conversation.item.create',item:{type:'function_call_output',
+          call_id:item.call_id,output:result}})
+        note(result)
+      }
+      respond(c)
+      break
+    case 'error':
+      note(e.error.message)
+      if(e.error.code!=='response_cancel_not_active')c.busy=false
+  }
+}
+function update(c,e){
+  c.seen=performance.now()
+  share(c,e.active)
+  if(!e.active||!e.sample)return
+  const review=c.practice.ingest(e.sample)
+  const w=c.practice.watch
+  el('metrics').textContent=w?'Watching '+w.hits.length+' / '+w.goal+' estimated attempts':
+      'Recent samples: '+c.practice.rows.length+' · Drills in memory: '+c.practice.history.length
+  if(review){
+    c.pending='Report this drill now, compare with the preceding one if available: '+JSON.stringify(review)
+    respond(c)
+  }
+}
+async function feed(c){
+  const r=await post('/feed','',c.abort.signal)
+  if(!r.ok)throw Error('Cannot read the local feed.')
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf=''
+  while(live===c){
+    const {done,value}=await reader.read()
+    if(done)throw Error('Game Copilot closed or another tab took over.')
+    buf+=value
+    let i
+    while((i=buf.indexOf('\n'))>=0 && live===c){
+      update(c,JSON.parse(buf.slice(0,i)))
+      buf=buf.slice(i+1)
+    }
+  }
+}
+async function connect(){
+  const c=live={pc:new RTCPeerConnection(),abort:new AbortController(),practice:new Practice(),
+    active:false,busy:false,speaking:false}
+  el('connect').disabled=true
+  el('stop').disabled=false
+  statusText('Connecting…')
+  try{
+    c.audio=new AudioContext()
+    await c.audio.resume()
+    const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+    if(live!==c){mic.getTracks().forEach(t=>t.stop());return}
+    c.mic=mic
+    c.track=mic.getAudioTracks()[0]
+    c.track.enabled=false
+    c.pc.addTrack(c.track,mic)
+    c.pc.ontrack=e=>{
+      if(live!==c)return
+      el('speaker').srcObject=new MediaStream([e.track])
+      el('speaker').play().catch(()=>note('Click this tab to enable audio.'))
+    }
+    c.pc.onconnectionstatechange=()=>{
+      if(live===c&&['failed','closed'].includes(c.pc.connectionState))stop('Voice connection lost.')
+    }
+    c.dc=c.pc.createDataChannel('oai-events')
+    c.dc.onmessage=e=>receive(c,JSON.parse(e.data))
+    c.dc.onclose=()=>{if(live===c)stop('Voice session ended.')}
+    c.dc.onopen=()=>{
+      if(live!==c)return
+      statusText('Connected · return to CS and press F8')
+      c.seen=performance.now()
+      c.timer=setInterval(()=>{if(performance.now()-c.seen>2000)share(c,false)},500)
+      feed(c).catch(err=>{if(live===c)stop(err.message)})
+    }
+    const offer=await c.pc.createOffer()
+    await c.pc.setLocalDescription(offer)
+    const body=JSON.stringify({sdp:offer.sdp,key:el('key').value})
+    el('key').value=''
+    const r=await post('/session',body,c.abort.signal)
+    const answer=await r.text()
+    if(!r.ok)throw Error(answer)
+    await c.pc.setRemoteDescription({type:'answer',sdp:answer})
+  }catch(err){if(live===c)stop(err.message)}
+}
+el('connect').onclick=connect
+el('stop').onclick=()=>stop()
+document.addEventListener('click',()=>{if(el('speaker').srcObject)el('speaker').play().catch(()=>{})})
+window.addEventListener('pagehide',()=>stop())
+</script>
+</html>

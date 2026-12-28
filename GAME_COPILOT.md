@@ -30,3 +30,16 @@ if ($LASTEXITCODE -eq 0) { py -3 "$d\launch.py" --install }
 Use the Game Copilot desktop shortcut thereafter. It fetches and runs the latest fast-forward version of practice/bhop-coach, opens CS through Steam when needed and waits for FRCS. Only use this shortcut while you trust that branch. An update failure stops the launch. Close earlier sessions before updating. F9 exits while focused and closes the FRCS instance started by this launcher.
 
 Startup uses local mode and assumes wheel up for jump. Set the user environment variable CS_JUMP to space or down for other bindings. GameCopilot.cmd still offers manual mode selection.
+
+## Two-way voice with F7
+
+Start from the desktop shortcut. In CS press F7 to switch from local cues to voice setup. Use headphones. The browser opens an ephemeral page on 127.0.0.1. Use your own OpenAI API key in the password field, or leave it empty if OPENAI_API_KEY is set. Select **Connect voice**, allow the microphone and wait for **Connected**. Keep the tab open. This is a separate paid Realtime API session. A ChatGPT subscription does not supply the key.
+
+Return to CS and press F8. Ask “What was I doing with A and D on my last turn?” or “Watch my next five jumps, then give me one correction.” Start the drill on the short beep. You can interrupt speech or ask to cancel the drill. The default binding is jump on wheel up. Set CS_JUMP to space or down before launching if needed. Do not count wheel down as jump when it is bound to duck.
+
+- F8 or losing game focus mutes the outgoing mic track, clears the local recent window and cancels the drill. Browser and network buffering can delay pauses. The connection and earlier conversation remain open. Click Disconnect to release the mic. F9 in CS closes the companion and ends the feed. Restart for local cues.
+- While active, microphone audio streams through WebRTC to OpenAI. The local page receives one sample per second and retains up to 30 samples. On a spoken turn or drill review the page sends movement summaries, recent control bins, game audio peak levels and up to three recent JPEGs including any visible chat. Oversized frames may be skipped. No raw game audio is included. The app doesn't write the key, mic recording or screenshots to disk.
+- The last five completed drill summaries are retained in the tab for comparison during this call. Each drill groups jump inputs separated by less than 240 ms into bursts and stops after the target or 45 samples. This estimates attempts. It cannot measure exact landings or actual air time. A continuous wheel roll may count once.
+- If connection fails, check browser microphone permission, your default audio devices, API model access and billing. Voice needs a WebRTC-capable browser and network. Keep the console and tab open. F7 replaces the old feed when a new tab connects.
+
+Developer checks: python -m unittest test_game_copilot test_launch test_voice_bridge and node --test test_voice.js. Node is only needed to run the JavaScript tests.
