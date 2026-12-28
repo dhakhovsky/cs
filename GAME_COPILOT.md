@@ -1,5 +1,7 @@
 # Game Copilot for FRCS
 
+The Game Copilot shortcut includes the overlay by default. Close any standalone overlay first. Focus windowed or borderless CS to see it. F6 toggles the panel and its sampling, F10 changes corners and F9 exits both. Voice is optional. Set CS_OVERLAY=0 before launch to disable the module. The HUD requires Python with tkinter. For speed data start a fresh gc_ demo after launch.
+
 Windows 11 x64, Python 3.11+ x64 with py launcher, Windows PowerShell 5.1 and an installed speech voice. No pip dependencies. Use the extracted branch root next to FRCS.exe. The older nested FRCS.zip contains only the capture utility.
 
 1. Open a windowed CS 1.6 offline or authorized private practice map. Keep one game open. Enable a speed HUD if your map provides one.
@@ -66,7 +68,7 @@ References: [Half-Life movement equations](https://www.jwchong.com/hl/movement),
 
 ## Session recording and reviewing a demo
 
-Each Game Copilot run saves one local session once you connect voice or press F5. F5 enables local logging even if voice billing or setup fails. For automatic local logging set CS_LOG=1 before launch. F8 controls monitoring, F9 finalizes the files. Disconnect releases the mic. Local input logging remains armed until exit. The overlay has its own process and does not record sessions.
+Each Game Copilot run saves one local session once you connect voice or press F5. F5 enables local logging even if voice billing or setup fails. For automatic local logging set CS_LOG=1 before launch. F8 controls monitoring, F9 finalizes the files. Disconnect releases the mic. Local input logging remains armed until exit. Copilot starts the local overlay automatically and stops it on exit. It does not record sessions.
 
 1. Launch the desktop shortcut. In CS press F7, select your actual jump binding and click **Connect voice & save**. Microphone transcription uses a paid API model. The launcher's usual default is wheel up. Avoid selecting wheel down if you use that for duck.
 2. Start a new first-person demo in the CS console with a unique name like `record gc_drill01`. Use one map per demo. Close the console and press F8. The companion never types console commands or changes binds.

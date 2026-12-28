@@ -1,5 +1,7 @@
 """Game Copilot for FRCS v2. Windows x64, Python 3.11+. See GAME_COPILOT.md."""
 import argparse
+import sys
+from contextlib import contextmanager
 import base64
 import ctypes as C
 import getpass
@@ -60,20 +62,21 @@ def mouse(raw):
     return dx,dy,delta if flags&1024 else 0
 
 class Windows:
-    def __init__(self):
+    def __init__(self, *, capture=True):
         if C.sizeof(C.c_void_p)!=8:
             raise SystemExit('Use x64 Python')
         self.u = u = C.WinDLL('user32',use_last_error=True)
         k = self.k = C.WinDLL('kernel32',use_last_error=True)
         for fn in (k.OpenFileMappingW,k.MapViewOfFile,k.OpenProcess,u.CreateWindowExW,u.GetForegroundWindow):
             fn.restype = C.c_void_p
-        handle = k.OpenFileMappingW(4,0,r'Local\FRCS.v2')
-        if not handle:
-            raise SystemExit('Start FRCS.exe first and check preview.')
-        self.addr = k.MapViewOfFile(W.HANDLE(handle),4,0,0,MB+128*SLOT)
-        k.CloseHandle(W.HANDLE(handle))
-        if not self.addr:
-            raise C.WinError()
+        if capture:
+            handle = k.OpenFileMappingW(4,0,r'Local\FRCS.v2')
+            if not handle:
+                raise SystemExit('Start FRCS.exe first and check preview.')
+            self.addr = k.MapViewOfFile(W.HANDLE(handle),4,0,0,MB+128*SLOT)
+            k.CloseHandle(W.HANDLE(handle))
+            if not self.addr:
+                raise C.WinError()
         self.hwnd = u.CreateWindowExW(0,'STATIC','Game Copilot',0,0,0,0,0,None,None,None,None)
         if not self.hwnd:
             raise C.WinError()
@@ -213,6 +216,25 @@ def worker(jobs,key,state,recorder):
         finally:
             jobs.task_done()
 
+@contextmanager
+def managed_overlay():
+    child = None
+    if os.getenv('CS_OVERLAY', '1') != '0':
+        try:
+            child = subprocess.Popen(
+                [sys.executable, '-B', str(Path(__file__).with_name('overlay.py'))],
+                stdin=subprocess.DEVNULL,
+                env={k:v for k,v in os.environ.items() if k.upper() != 'OPENAI_API_KEY'})
+        except OSError as error:
+            print('Overlay unavailable:', error, flush=True)
+    try:
+        yield
+    finally:
+        # The renderer watches its parent and closes when the sampler exits.
+        if child is not None and child.poll() is None:
+            child.terminate()
+            child.wait(timeout=3)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--cloud',action='store_true')
@@ -227,6 +249,10 @@ def main():
         key = os.getenv('OPENAI_API_KEY') or getpass.getpass('OpenAI API key: ')
         if not key:
             return
+    with managed_overlay():
+        run_session(win, args, key)
+
+def run_session(win, args, key):
     recorder=Recorder()
     if os.getenv('CS_LOG')=='1':
         recorder.start(args.jump)
