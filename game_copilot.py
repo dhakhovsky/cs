@@ -194,7 +194,7 @@ def worker(jobs,key,state,recorder):
         try:
             if epoch != state[0]:
                 continue
-            cue = ask(key,payload(stats,rows,frames)) if key else local(stats)
+            cue = ask(key,payload(stats,rows,frames)) if key and not stats.get('physics',{}).get('possible_penalties') else local(stats)
             if epoch!=state[0] or time.monotonic()-created>6 or not cue or cue.upper().startswith('SKIP'):
                 continue
             if cue == last and time.monotonic()-spoken<20:
@@ -336,7 +336,7 @@ def main():
                 if len(frames)<3 or ms-last>1300:
                     print('Stale FRCS preview. Restart FRCS and Game Copilot.')
                     break
-                if (stats['attempt_ms'] or (physics and physics['hops'])) and not jobs.unfinished_tasks and win.focused():
+                if (stats['attempt_ms'] or (physics and (physics['hops'] or physics.get('possible_penalties')))) and not jobs.unfinished_tasks and win.focused():
                     jobs.put((state[0],stats,rows,frames,time.monotonic()))
                 start,last,rows,frames = now,-1000,[],[]
         time.sleep(.008 if active else .04)

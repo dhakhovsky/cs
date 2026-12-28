@@ -102,9 +102,18 @@ def link(folder,demo):
             raise ValueError('Run stop in CS before linking the demo.')
         parser=goldsrc.Demo()
         states=[]
+        hits=[]
+        previous=None
         while True:
             before=parser.pos
-            states.extend(s for s in parser.read(f) if s is not None)
+            for state in parser.read(f):
+                if state is not None:
+                    if previous is not None:
+                        hit=goldsrc.penalty_check(previous,state)
+                        if hit:
+                            hits.append(dict(hit,xyz=state.xyz))
+                    states.append(state)
+                previous=state
             if before==parser.pos:
                 break
     if not states:
@@ -138,6 +147,8 @@ def link(folder,demo):
             f.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
         save(dict(kind='alignment',demo=demo.name,approximate=True,method=source,
                   offset_ms=offset,map=header[16:276].split(b'\0')[0].decode('ascii','replace')))
+        for hit in hits:
+            save(dict(kind='possible_jump_cap',ms=hit['demo_ms']+offset,**hit))
         for e in records():
             if e['kind']=='position':
                 continue
@@ -152,6 +163,18 @@ def link(folder,demo):
                     e.update(frame_ms=ticks[i],xyz=s.xyz,velocity=[s.vx,s.vy,s.vz],
                              yaw=s.yaw,ground=s.ground,buttons=s.buttons)
             save(e)
+    review=folder/(demo.stem+'.review.txt')
+    lines=[(h['demo_ms'],f"Possible cap: {h['before']} -> {h['after']} UPS, loss {h['loss']} UPS (assumed limit {h['assumed_limit']})") for h in hits]
+    for e in records():
+        if e['kind']=='transcript':
+            t=e.get('turn_ms',e['ms'])-offset
+            if ticks[0]<=t<=ticks[-1]:
+                lines.append((t,e['speaker']+': '+e['text']))
+    with review.open('w',encoding='utf8') as f:
+        print(demo.name,'| approximate demo seconds |',len(hits),'possible speed caps',file=f)
+        print('Sampled speed changes cannot prove a server penalty.',file=f)
+        for t,line in sorted(lines):
+            print(f'[{t/1000:.3f}] {line}',file=f)
     print('Linked review:',out)
     return out
 

@@ -46,10 +46,15 @@ function summary(list) {
     both:sum(list,'both_samples'),forward:sum(list,'forward_samples'),samples:sum(list,'samples')}
 }
 class Practice {
-  constructor(){this.rows=[];this.history=[];this.watch=null}
+  constructor(){this.caps={count:0,last:null};this.rows=[];this.history=[];this.watch=null}
   begin(n){this.watch={demo:!!this.rows.at(-1)?.physics,goal:Math.min(20,Math.max(1,Math.round(Number(n)||5))),hits:[],rows:[],last:-Infinity}}
   ingest(s){
     if(s.pinned){this.pin=s.pinned;delete s.pinned}
+    for(const hit of s.physics?.possible_penalties||[]){
+      this.caps.count++
+      this.caps.last=hit
+      note('Possible jump cap · '+hit.before+' → '+hit.after+' UPS · '+hit.loss+' lost')
+    }
     this.rows.push(s)
     if(this.rows.length>30)this.rows.shift()
     const w=this.watch
@@ -78,7 +83,7 @@ class Practice {
   context(reason){
     const recent=this.rows.slice(-6)
     const overview=this.rows.slice(-12).map(({jpeg,controls,...v})=>v)
-    const info={reason,watching:this.watch?.goal||0,completed_drills:this.history,
+    const info={reason,session_caps:this.caps,watching:this.watch?.goal||0,completed_drills:this.history,
       last_30_samples:summary(this.rows),recent_seconds:overview,columns:['ms','keys','dx','dy','wheel'],
       recent_controls:recent.flatMap(r=>r.controls)}
     const parts=[{type:'input_text',text:'Practice observations only. '+JSON.stringify(info)}]

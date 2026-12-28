@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 from dataclasses import dataclass
 from struct import unpack_from, error as StructError
@@ -111,6 +112,28 @@ class Demo:
             elif kind in (2,5):
                 yield None
 
+def penalty_check(before,after):
+    """A signature of the standard speed clamp, never a server verdict."""
+    try:
+        maximum=float(os.getenv('CS_PLAYER_MAXSPEED','250'))
+    except ValueError:
+        return None
+    if not 0<maximum<=2000:
+        return None
+    limit=1.2*maximum
+    target=.8*limit
+    if not (before.ground and not after.ground and after.vz>0 and
+            (before.buttons|after.buttons)&2 and 0<after.t-before.t<=.025001):
+        return None
+    # Adjacent demo samples are not the exact internal 3-D velocity.
+    if before.speed<=limit or abs(before.vz)>10 or abs(after.speed-target)>5:
+        return None
+    if before.vx*after.vx+before.vy*after.vy < .98*before.speed*after.speed:
+        return None
+    return dict(demo_ms=round(after.t*1000),before=round(before.speed,2),
+                after=round(after.speed,2),loss=round(before.speed-after.speed,2),
+                assumed_limit=round(limit,2),expected_after=round(target,2))
+
 class Analyzer:
     def __init__(self):
         self.reset()
@@ -126,6 +149,7 @@ class Analyzer:
         self.steps=[]
         self.tested=0
         self.possible=0
+        self.penalties=[]
         self.air=0
         self.ground=0
     def add(self,s):
@@ -141,6 +165,9 @@ class Analyzer:
             self.landed=self.takeoff=None
             return
         if p.ground and not s.ground:
+            candidate=penalty_check(p,s)
+            if candidate:
+                self.penalties.append(candidate)
             if s.vz>0 and not (s.buttons|p.buttons)&2:
                 self.possible+=1
             if s.vz>0 and (s.buttons|p.buttons)&2:
@@ -173,6 +200,8 @@ class Analyzer:
         r=dict(source='POV demo',unconfirmed_rises=self.possible,frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
                last_speed=round(self.speeds[-1],2),peak_speed=round(max(self.speeds),2),
                hops=self.hops[-8:],tested=self.tested,matched=n)
+        if self.penalties:
+            r['possible_penalties']=self.penalties
         if n>=5 and n>=.8*self.tested:
             errors=[m['wish_angle']-m['ideal_angle'] for m in self.steps]
             r['model']=dict(mean_angle_error_deg=round(sum(errors)/n,2),
@@ -185,6 +214,9 @@ class Analyzer:
 def advice(report):
     if not report:
         return
+    if report.get('possible_penalties'):
+        hit=report['possible_penalties'][-1]
+        return f"Possible jump speed cap. Speed fell from {hit['before']:.0f} to {hit['after']:.0f}. Try slightly less speed before takeoff."
     hops=report['hops']
     if hops and hops[-1].get('ground_delta') is not None and hops[-1]['ground_delta'] < -5:
         return 'Speed dropped between landing and takeoff. Check your jump timing.'

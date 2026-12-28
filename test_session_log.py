@@ -51,3 +51,27 @@ class Recording(unittest.TestCase):
             d.write_bytes(header()+frame(.1))
             with self.assertRaisesRegex(ValueError,'stop'):
                 link(Path(tmp),d)
+
+    def test_cap_in_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            d=root/'gc_jump.dem'
+            data=bytearray(header()+frame(.1,310,0,0)+frame(.11,240,-1,260,2))
+            struct.pack_into('<I',data,540,len(data))
+            d.write_bytes(data+bytes(4))
+            with d.open('rb') as f:
+                a,b=goldsrc.Demo().read(f)
+            r=Recorder(root)
+            r.wall+=5
+            r.start('up')
+            r.toggle(True)
+            with patch.object(r,'ms',return_value=1000):
+                r.position(d,a)
+                r.speech('You','Why the drop?')
+            r.close()
+            with patch.dict('os.environ',CS_PLAYER_MAXSPEED='250'):
+                out=link(r.folder,d)
+            review=(r.folder/'gc_jump.review.txt').read_text()
+            self.assertIn('Why the drop?',review)
+            self.assertIn('loss 70',review)
+            self.assertIn('possible_jump_cap',out.read_text())

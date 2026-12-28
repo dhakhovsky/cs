@@ -63,3 +63,7 @@ test('both speaker transcripts and the pinned HUD are retained for their intende
   assert.equal(run("hud.context('HUD').at(-1).type"),'input_image')
   assert.equal(run("hud.context('HUD').length"),1)
 })
+test('possible speed cap persists after the rolling input window expires',()=>{
+  run("const cap=new Practice();cap.ingest({physics:{possible_penalties:[{before:310,after:240,loss:70}]}});cap.rows=[]")
+  assert.match(run("cap.context('why')[0].text"),/"session_caps":{"count":1,"last":{"before":310/)
+})

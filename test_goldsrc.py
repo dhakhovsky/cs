@@ -96,3 +96,22 @@ class Physics(unittest.TestCase):
     def test_blank_writer_header_and_ground_loss(self):
         self.assertEqual(list(g.Demo().read(io.BytesIO(bytes(544)))),[])
         self.assertIn('landing',g.advice(dict(hops=[dict(ground_delta=-15)])))
+
+class JumpCap(unittest.TestCase):
+    def test_evidence(self):
+        from dataclasses import replace
+        p=g.State(.1,True,310,0,0,0,0,0,10,320,10,0)
+        s=replace(p,t=.11,ground=False,vx=240,vz=260,buttons=2)
+        with patch.dict(os.environ,CS_PLAYER_MAXSPEED='250'):
+            a=g.Analyzer()
+            a.add(p)
+            a.add(s)
+            r=a.report()
+            self.assertEqual(r['possible_penalties'][0]['loss'],70)
+            self.assertIn('Possible',g.advice(r))
+            for other in (replace(s,vx=310),replace(s,vx=-240),replace(s,buttons=0),replace(s,t=.2)):
+                self.assertIsNone(g.penalty_check(p,other))
+            for other in (replace(p,ground=False),replace(p,vx=299),replace(p,vx=300)):
+                self.assertIsNone(g.penalty_check(other,s))
+        with patch.dict(os.environ,CS_PLAYER_MAXSPEED='0'):
+            self.assertIsNone(g.penalty_check(p,s))
