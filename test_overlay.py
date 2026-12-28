@@ -123,3 +123,20 @@ class CenterHUD(unittest.TestCase):
             demo.poll=Mock(side_effect=RuntimeError('test failure'))
             self.assertEqual(refresh_demo(panel,demo,folder,2),2)
             self.assertEqual(panel.view(2)['source'],'INPUT ONLY')
+
+class BufferedAir(unittest.TestCase):
+    def test_landing_in_same_read(self):
+        from goldsrc import Analyzer,State
+        for length in (6,40):
+            a=Analyzer()
+            panel=Dashboard()
+            for i in range(length+2):
+                a.add(State(i*.01,i in (0,length+1),336,0,200,i,0,-250,10,250,10,514))
+            r=a.report()
+            self.assertNotIn('air_match',r)
+            panel.report(1,r)
+            panel.report(2,sample())
+            values={k:v for k,v,_ in panel.view(2)['metrics']}
+            self.assertEqual(values['Air A/D · 2s'],'—')
+            self.assertEqual(values['Last air A/D'],'100%' if length==40 else '5/12 turns')
+            self.assertNotIn('Last air A/D',[k for k,_,_ in panel.view(5)['metrics']])

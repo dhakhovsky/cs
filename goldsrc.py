@@ -151,6 +151,7 @@ class Analyzer:
         self.tested=0
         self.possible=0
         self.penalties=[]
+        self.completed_air=None
         self.air_pairs=self.air_samples=0
         self.air=0
         self.ground=0
@@ -159,6 +160,9 @@ class Analyzer:
         if s is None:
             self.reset()
             return
+        if s.ground and p and not p.ground and 0<s.t-p.t<=.1:
+            turns=[ok for t,ok in self.air_turns if t>=p.t-2]
+            self.completed_air=dict(pairs=sum(turns),samples=len(turns))
         if s.ground or p is None or p.ground or not 0<s.t-p.t<=.1:
             self.air_turns=[]
         self.prev=s
@@ -213,6 +217,8 @@ class Analyzer:
         r=dict(source='POV demo',unconfirmed_rises=self.possible,frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
                last_speed=round(self.speeds[-1],2),peak_speed=round(max(self.speeds),2),
                hops=self.hops[-8:],tested=self.tested,matched=n)
+        if self.completed_air is not None:
+            r['completed_air']=self.completed_air
         if self.air_samples:
             r.update(air_pairs=self.air_pairs,air_samples=self.air_samples)
         if self.prev and not self.prev.ground:

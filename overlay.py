@@ -31,6 +31,7 @@ class Dashboard:
         self.reset()
 
     def reset(self):
+        self.completed=None
         self.mouse=deque()
         self.gains=deque(maxlen=8)
         self.latest=self.last_hop=self.last_model=None
@@ -47,6 +48,8 @@ class Dashboard:
     def report(self,t,r):
         if not r:
             return
+        if 'completed_air' in r:
+            self.completed=(t,r['completed_air'])
         self.latest=r
         self.updated=t
         self.best=max(self.best,r['peak_speed'])
@@ -72,6 +75,14 @@ class Dashboard:
             metrics.append((label,val,color))
         add('Air A/D · 2s','—' if ratio is None else f'{ratio:.0%}',
             MUTED if ratio is None else GREEN if ratio>=.9 else AMBER)
+        if self.completed and t-self.completed[0]<4:
+            last=self.completed[1]
+            count=last['samples']
+            if count>=12:
+                score=last['pairs']/count
+                add('Last air A/D',f'{score:.0%}',GREEN if score>=.9 else AMBER)
+            else:
+                add('Last air A/D',f'{count}/12 turns',MUTED)
         cue='Turn left with A, right with D.'
         if ratio is not None and ratio<.7:
             cue='Match your key to each turn.'
@@ -134,6 +145,7 @@ def draw(canvas,data,s):
                     (526,['Chain / best','Session peak'])]:
         for i,name in enumerate(names):
             stat(name,x,88+i*53)
+    stat('Last air A/D',114,247)
     label(526,194,data['source'],GREEN,13)
     if data['gains']:
         peak=max(1,max(map(abs,data['gains'])))
