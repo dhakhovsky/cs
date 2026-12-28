@@ -39,7 +39,27 @@ Return to CS and press F8. Ask “What was I doing with A and D on my last turn?
 
 - F8 or losing game focus mutes the outgoing mic track, clears the local recent window and cancels the drill. Browser and network buffering can delay pauses. The connection and earlier conversation remain open. Click Disconnect to release the mic. F9 in CS closes the companion and ends the feed. Restart for local cues.
 - While active, microphone audio streams through WebRTC to OpenAI. The local page receives one sample per second and retains up to 30 samples. On a spoken turn or drill review the page sends movement summaries, recent control bins, game audio peak levels and up to three recent JPEGs including any visible chat. Oversized frames may be skipped. No raw game audio is included. The app doesn't write the key, mic recording or screenshots to disk.
-- The last five completed drill summaries are retained in the tab for comparison during this call. Each drill groups jump inputs separated by less than 240 ms into bursts and stops after the target or 45 samples. This estimates attempts. It cannot measure exact landings or actual air time. A continuous wheel roll may count once.
+- The last five completed drill summaries are retained in the tab for comparison during this call. Without demo data each drill groups jump inputs separated by less than 240 ms into bursts and stops after the target or 45 samples. This estimates attempts. It cannot measure exact landings or actual air time. A continuous wheel roll may count once.
 - If connection fails, check browser microphone permission, your default audio devices, API model access and billing. Voice needs a WebRTC-capable browser and network. Keep the console and tab open. F7 replaces the old feed when a new tab connects.
 
 Developer checks: python -m unittest test_game_copilot test_launch test_voice_bridge and node --test test_voice.js. Node is only needed to run the JavaScript tests.
+
+## GoldSrc physics mode
+
+After launching Game Copilot, join an offline CS 1.6 practice map. Use the CS console to start a first-person demo with a **new** name beginning with gc_, for example `record gc_run01`. Avoid reusing filenames. Close the console and press F8. For two-way voice connect F7 first and then press F8. The reader follows the newest matching file updated since launch in the running hl.exe's cstrike directory. It does not enter commands or change game settings.
+
+Look for Demo and units/s in the voice tab or physics in console output. Once the latest voice sample has physics data, ask to watch five jumps. That drill counts sampled takeoffs followed by landings. Otherwise the drill uses input bursts. A jump must have a sampled ground-to-air change with upward velocity and a jump command in either adjacent sample. Missing commands or large gaps can undercount. Buffered writes can delay results or include earlier jumps. Disable game recording separately with `stop`. F8 and F9 only control Game Copilot.
+
+CS writes the full demo to disk. It can include chat and other game data. The reader skips command strings and packet bodies. Cloud and voice requests may include derived speed, timing, hop and angle summaries. Local mode keeps them on your PC. A recording can be locked, incomplete, or buffered until stopped. For local review after stopping, run this in PowerShell with your demo path.
+
+```powershell
+py -3 "$env:LOCALAPPDATA\CSGameCopilot\goldsrc.py" "C:\Program Files (x86)\Steam\steamapps\common\Half-Life\cstrike\gc_run01.dem"
+```
+
+### Reading results
+
+- Horizontal speeds are client demo samples in game units per second (UPS). Delta measures landing minus takeoff. Ground delta measures takeoff minus previous landing within 500 ms. Ground and air times have sample resolution. A speed drop can reflect a collision or game speed limit.
+- The angle is between travel and the requested movement vector derived from yaw and forward/side commands. It is not the angle to turn the mouse. Positive error is wider than the one-command speed optimum. Negative error is narrower.
+- The horizontal air model assumes unit entity friction, no collisions or external forces and demo movevars as the speed cap and air acceleration. Weapon limits, modified servers and prediction can disagree. It compares adjacent airborne samples within 1.5 ms of command duration and accepts horizontal prediction error up to 0.15 UPS. A model report needs five matches and at least 80 percent coverage of tested commands. These and the spoken cue cutoffs are engineering choices, not expert benchmarks. Zero acceleration can match multiple settings. A match does not prove causation. The offline report summarizes the recording and lists its last eight detected hops.
+
+References: [Half-Life movement equations](https://www.jwchong.com/hl/movement), [strafe optimization](https://www.jwchong.com/hl/strafing), [Valve ref_params](https://github.com/ValveSoftware/halflife/blob/master/common/ref_params.h), [GoldSrc demo layout](https://github.com/cgdangelo/talent/blob/main/libraries/parser-goldsrc/docs/demo-structure.md). Run `python -m unittest test_goldsrc` for synthetic physics and parser tests.

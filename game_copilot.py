@@ -3,6 +3,7 @@ import argparse
 import base64
 import ctypes as C
 import getpass
+import goldsrc
 import json
 import os
 import queue
@@ -24,7 +25,10 @@ Frames are chronological. Positive dx means right. For ordinary forward hops
 pair A with left and D with right. Prefer a repeated concrete correction.
 W on initial run-up is normal. Don't assume every turn is airborne.
 Wheel events are attempts only if bound to jump. Audio peaks are not landings.
-Only discuss speed loss if clearly visible on a speed HUD across frames.
+Prefer physics.hops sampled takeoff and landing horizontal speeds in units/s.
+Only discuss speed from physics data or a clearly visible speed HUD.
+Use model.mean_angle_error_deg only if present. Positive means the wish direction
+is wider than the modeled speed optimum relative to velocity, not a mouse angle.
 Never invent exact landing timing, game speed, or ground contact."""
 
 def frame(read, now):
@@ -78,6 +82,7 @@ class Windows:
         self.freq = C.c_longlong()
         k.QueryPerformanceFrequency(C.byref(self.freq))
         self.target = None
+        self.demo_dir = None
 
     def clock(self):
         t = C.c_longlong()
@@ -107,6 +112,7 @@ class Windows:
         ok = self.k.QueryFullProcessImageNameW(W.HANDLE(p),0,path,C.byref(size))
         self.k.CloseHandle(W.HANDLE(p))
         if ok and os.path.basename(path.value).lower() == 'hl.exe':
+            self.demo_dir = os.path.join(os.path.dirname(path.value),'cstrike')
             self.target = h
             return True
         return False
@@ -143,6 +149,8 @@ def summarize(rows,jump,previous=()):
                 turning_with_one_strafe=len(moving),both_samples=sum('A' in r[1] and 'D' in r[1] for r in rows))
 
 def local(stats):
+    if stats.get('physics'):
+        return goldsrc.advice(stats['physics']) or 'SKIP'
     n = stats['turning_with_one_strafe']
     if not stats['attempt_ms']:
         return 'SKIP'
@@ -219,6 +227,8 @@ def main():
     jobs = queue.Queue(1)
     state = [0,False]
     threading.Thread(target=worker,args=(jobs,key,state),daemon=True).start()
+    demo = goldsrc.LiveDemo()
+    print('Optional physics: record gc_practice in the CS console using a fresh gc_ name.')
     bridge = None
     voice_held = False
     print('F7 opens optional paid voice conversation. Switch back to CS and press F8.')
@@ -247,6 +257,7 @@ def main():
             rows,frames = [],[]
             if bridge:
                 bridge.publish(active)
+            demo.pause()
             offset = 0
             previous = ()
             start = win.clock()
@@ -272,6 +283,10 @@ def main():
                     print('No fresh FRCS frame. Check preview and press F8.')
                     continue
                 packet=sample(rows,frames,args.jump,previous,offset)
+                physics=demo.poll(win.demo_dir)
+                if physics:
+                    packet['physics']=physics
+                    print('Demo physics:',physics,flush=True)
                 previous=keys
                 offset+=ms
                 if win.focused():
@@ -279,12 +294,15 @@ def main():
                 start,last,rows,frames=now,-1000,[],[]
             elif ms>=5000:
                 stats = summarize(rows,args.jump,previous)
+                physics=demo.poll(win.demo_dir)
+                if physics:
+                    stats['physics']=physics
                 previous = keys
                 print('Frames:',len(frames),stats,flush=True)
                 if len(frames)<3 or ms-last>1300:
                     print('Stale FRCS preview. Restart FRCS and Game Copilot.')
                     break
-                if stats['attempt_ms'] and not jobs.unfinished_tasks and win.focused():
+                if (stats['attempt_ms'] or (physics and physics['hops'])) and not jobs.unfinished_tasks and win.focused():
                     jobs.put((state[0],stats,rows,frames,time.monotonic()))
                 start,last,rows,frames = now,-1000,[],[]
         time.sleep(.008 if active else .04)

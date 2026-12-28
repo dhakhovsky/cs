@@ -1,0 +1,257 @@
+"""GoldSrc protocol 5 POV demo reader and horizontal air-movement analysis."""
+import argparse
+import json
+import math
+from pathlib import Path
+from dataclasses import dataclass
+from struct import unpack_from, error as StructError
+import time
+
+@dataclass(frozen=True)
+class State:
+    t: float
+    ground: bool
+    vx: float
+    vy: float
+    vz: float
+    yaw: float
+    forward: float
+    side: float
+    ms: int
+    maxspeed: float
+    airaccel: float
+    buttons: int
+
+    @property
+    def speed(self):
+        return math.hypot(self.vx,self.vy)
+
+def air_step(vx,vy,yaw,forward,side,ms,maxspeed,airaccel,friction=1.0):
+    """One flat, collision-free command. Optimize scalar speed, not route time."""
+    raw=math.hypot(forward,side)
+    speed=math.hypot(vx,vy)
+    if min(raw,speed,ms,maxspeed,airaccel,friction)<=0:
+        return None
+    # GoldSrc positive sidemove points right. Positive yaw turns left.
+    direction=math.radians(yaw)-math.atan2(side,forward)
+    x,y=math.cos(direction),math.sin(direction)
+    projection=vx*x+vy*y
+    wish=min(raw,maxspeed)
+    limit=min(30.,wish)
+    budget=airaccel*wish*ms*.001*friction
+    amount=max(0.,min(budget,limit-projection))
+    nx,ny=vx+amount*x,vy+amount*y
+    # Below the clipping boundary gain squared increases with projection.
+    # In the clipped region it is limit^2 - projection^2.
+    target=min(speed,max(0.,limit-budget))
+    best=min(budget,limit-target)
+    angle=lambda p: math.degrees(math.acos(max(-1.,min(1.,p/speed))))
+    return dict(vx=nx,vy=ny,gain=math.hypot(nx,ny)-speed,
+                best_gain=math.sqrt(speed*speed+best*(2*target+best))-speed,
+                wish_angle=angle(projection),ideal_angle=angle(target))
+
+def decode(buf,t):
+    # Offsets relative to demo_info_t. ref_params starts at 4, cmd at
+    # 236, movevars at 288. Ignore console text and network message payloads.
+    inter,paused,spec,ground,water=unpack_from('<5i',buf,72)
+    health=unpack_from('<i',buf,144)[0]
+    if inter or paused or spec or health<=0 or water>=2 or ground < -1:
+        return None
+    vx,vy,vz=unpack_from('<3f',buf,92)
+    yaw=unpack_from('<f',buf,244)[0]
+    forward,side=unpack_from('<2f',buf,252)
+    maxspeed=unpack_from('<f',buf,296)[0]
+    accel=unpack_from('<f',buf,308)[0]
+    if not all(math.isfinite(x) and abs(x)<100000 for x in (t,vx,vy,vz,yaw,forward,side,maxspeed,accel)):
+        return None
+    return State(t,ground!=-1,vx,vy,vz,yaw,forward,side,buf[238],maxspeed,accel,
+                 unpack_from('<H',buf,266)[0])
+
+class Demo:
+    def __init__(self):
+        self.pos=544
+    def read(self,f,limit=100000):
+        f.seek(0)
+        header=f.read(544)
+        if len(header)<544:
+            return
+        if not any(header):
+            return
+        if header[:8]!=b'HLDEMO\0\0' or unpack_from('<I',header,8)[0]!=5:
+            raise ValueError('Expected a GoldSrc protocol 5 POV demo')
+        end=unpack_from('<I',header,540)[0]
+        f.seek(0,2)
+        stop=min(end or f.tell(),f.tell())
+        for _ in range(limit):
+            if self.pos+9>stop:
+                break
+            f.seek(self.pos)
+            kind,t,_=unpack_from('<BfI',f.read(9))
+            fixed={0:468,1:468,2:0,3:64,4:32,5:0,6:84,7:8,8:8,9:4}.get(kind)
+            if fixed is None:
+                raise ValueError('Unknown frame type at byte '+str(self.pos))
+            data=f.read(fixed)
+            if len(data)<fixed:
+                break
+            extra=0
+            if kind in (0,1,8,9):
+                extra=unpack_from('<I',data,fixed-4)[0]
+                if extra>16*1024*1024:
+                    raise ValueError('Bad demo frame length')
+                if kind==8:
+                    extra+=16
+            next_pos=self.pos+9+fixed+extra
+            if next_pos>stop:
+                break
+            self.pos=next_pos
+            if kind==1:
+                yield decode(data,t)
+            elif kind in (2,5):
+                yield None
+
+class Analyzer:
+    def __init__(self):
+        self.reset()
+        self.clear()
+    def reset(self):
+        self.prev=None
+        self.landed=None
+        self.landing_speed=None
+        self.takeoff=None
+    def clear(self):
+        self.speeds=[]
+        self.hops=[]
+        self.steps=[]
+        self.tested=0
+        self.air=0
+        self.ground=0
+    def add(self,s):
+        p=self.prev
+        if s is None:
+            self.reset()
+            return
+        self.prev=s
+        self.speeds.append(s.speed)
+        self.ground+=int(s.ground)
+        self.air+=int(not s.ground)
+        if p is None or not 0<s.t-p.t<=.1:
+            self.landed=self.takeoff=None
+            return
+        if p.ground and not s.ground:
+            if s.vz>0 and (s.buttons|p.buttons)&2:
+                wait=None if self.landed is None else round(1000*(s.t-self.landed))
+                ground_delta=None if wait is None or wait>500 else round(s.speed-self.landing_speed,2)
+                self.takeoff=(s.t,s.speed,wait,ground_delta)
+            self.landed=None
+        elif not p.ground and s.ground:
+            self.landed=s.t
+            self.landing_speed=s.speed
+            if self.takeoff:
+                start,speed,wait,ground_delta=self.takeoff
+                if .12<s.t-start<2:
+                    self.hops.append(dict(takeoff=round(speed,2),landing=round(s.speed,2),
+                        delta=round(s.speed-speed,2),ground_delta=ground_delta,ground_before_ms=wait,air_ms=round(1000*(s.t-start))))
+            self.takeoff=None
+        elif not p.ground and not s.ground and 0<s.ms<=50 and abs((s.t-p.t)*1000-s.ms)<=1.5:
+            model=air_step(p.vx,p.vy,s.yaw,s.forward,s.side,s.ms,s.maxspeed,s.airaccel)
+            if not model:
+                return
+            self.tested+=1
+            # Reject commands misaligned with the demo, collisions, modified
+            # movement and other effects the simple air model cannot explain.
+            if math.hypot(s.vx-model['vx'],s.vy-model['vy'])<=.15:
+                self.steps.append(model)
+    def report(self):
+        if not self.speeds:
+            return None
+        n=len(self.steps)
+        r=dict(source='POV demo',frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
+               last_speed=round(self.speeds[-1],2),peak_speed=round(max(self.speeds),2),
+               hops=self.hops[-8:],tested=self.tested,matched=n)
+        if n>=5 and n>=.8*self.tested:
+            errors=[m['wish_angle']-m['ideal_angle'] for m in self.steps]
+            r['model']=dict(mean_angle_error_deg=round(sum(errors)/n,2),
+                mean_abs_error_deg=round(sum(map(abs,errors))/n,2),
+                ideal_wish_angle_deg=round(sum(m['ideal_angle'] for m in self.steps)/n,2),
+                mean_possible_extra_ups_per_cmd=round(sum(max(0,m['best_gain']-m['gain']) for m in self.steps)/n,3))
+        self.clear()
+        return r
+
+def advice(report):
+    if not report:
+        return
+    hops=report['hops']
+    if hops and hops[-1].get('ground_delta') is not None and hops[-1]['ground_delta'] < -5:
+        return 'Speed dropped between landing and takeoff. Check your jump timing.'
+    m=report.get('model')
+    if m and m['mean_possible_extra_ups_per_cmd']>.1:
+        error=m['mean_angle_error_deg']
+        if abs(error)>2 and abs(error)>.7*m['mean_abs_error_deg']:
+            change='Narrow' if error>0 else 'Widen'
+            return change+' the angle between your movement input and travel direction slightly.'
+    if hops:
+        h=hops[-1]
+        return 'Last sampled jump, {:.1f} units per second at takeoff, {:.1f} at landing.'.format(h['takeoff'],h['landing'])
+
+class LiveDemo:
+    """Tail only new gc_*.dem sessions in the running game's cstrike directory."""
+    def __init__(self):
+        self.since=self.resume=time.time()
+        self.path=None
+        self.blocked=None
+        self.skip=True
+    def pause(self):
+        self.skip=True
+        self.resume=time.time()
+    def poll(self,folder):
+        if not folder:
+            return
+        try:
+            paths=[p for p in Path(folder).glob('gc_*.dem') if p.is_file() and p.stat().st_mtime>=self.since]
+            if not paths:
+                return
+            path=max(paths,key=lambda p:p.stat().st_mtime_ns)
+            stat=path.stat()
+            if self.blocked==path:
+                return
+            if self.path!=path or stat.st_size<self.parser.pos:
+                self.path=path
+                self.parser=Demo()
+                self.analyzer=Analyzer()
+                self.skip=getattr(stat,'st_birthtime',stat.st_ctime)<self.resume
+                print('Physics: following',path.name,flush=True)
+            with path.open('rb') as f:
+                for state in self.parser.read(f,25000):
+                    if not self.skip:
+                        self.analyzer.add(state)
+            if self.skip:
+                self.analyzer.reset()
+                self.analyzer.clear()
+                self.skip=self.parser.pos+65536<stat.st_size
+                return
+            return self.analyzer.report()
+        except ValueError as err:
+            self.blocked=self.path
+            print('Physics unavailable:',err)
+        except (OSError,StructError):
+            return
+
+def analyze(path):
+    analysis=Analyzer()
+    parser=Demo()
+    with open(path,'rb') as f:
+        while True:
+            before=parser.pos
+            for state in parser.read(f):
+                analysis.add(state)
+            if before==parser.pos:
+                break
+    report=analysis.report()
+    if report is None:
+        raise ValueError('No usable first-person player samples in this demo')
+    return report
+
+if __name__=='__main__':
+    cli=argparse.ArgumentParser()
+    cli.add_argument('demo')
+    print(json.dumps(analyze(cli.parse_args().demo),indent=2))

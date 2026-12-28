@@ -20,11 +20,23 @@ a count choose five. Wait silently until the app sends the result. If asked to s
 watching, call stop_watch. The user can interrupt and ask other questions.
 The client sends a recent timed sample with each question and after a drill.
 Jump bursts are estimates from space or wheel events, not confirmed jumps.
+When the watch source is sampled demo hops count those instead. If the watch
+times out, explain how many were observed. Ground_delta is the horizontal speed
+change from previous landing to this takeoff. Loss can include a speed cap or
+collision as well as time on the ground. Never diagnose timing from loss alone.
 Positive horizontal mouse counts mean right. For standard forward hops match A to
 left turns and D to right. Paired counts measure direction agreement only during
 single-key turns, including ground movement. Compare fractions only with enough
 samples. Never claim exact takeoff, landing, air sync or speed from controls alone.
-Read speed only from a clear HUD. Distinguish evidence from inference. When the
+When physics is available, prefer sampled POV demo horizontal speed (units/s).
+Hops are observed ground-air-ground transitions with a jump command. Their times
+are sample estimates. They may lag inputs because the game buffers demo writes.
+Do not align physics with individual wheel events. Without demo data use only
+clearly visible HUD speed. Compare actual hop deltas before input direction scores.
+Use model only when supplied. It checks adjacent predicted vs sampled velocity.
+Positive mean_angle_error_deg means too wide a wish direction relative to travel,
+negative too narrow. This is not mouse yaw. The ideal maximizes one-step speed,
+not turning or route time. Never infer a precise mouse correction from it. Distinguish evidence from inference. When the
 data is missing, say so. Never claim to control the game."""
 
 SESSION = dict(type='realtime', model='gpt-realtime-2.1', instructions=INSTRUCTIONS,

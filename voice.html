@@ -24,7 +24,7 @@ Try “Watch my next five attempts, then tell me one thing to change.” Start o
 <p>Uses paid OpenAI Realtime. While active, your mic streams to OpenAI. Questions and drill reviews include selected game screenshots, visible chat, movement inputs and game audio levels. Your key stays out of the game feed.</p>
 <button id="connect">Connect voice</button><button id="stop" disabled>Disconnect</button>
 <p id="status" role="status">Disconnected</p>
-<div id="metrics"></div>
+<div id="metrics"></div><div id="physics"></div>
 </section>
 <p>F8 pauses sharing. Switching away from CS also mutes the mic. F9 in CS quits. Pausing keeps this call open. Disconnect to release your mic.</p>
 <h2>Session notes</h2><div id="log"></div>
@@ -38,24 +38,29 @@ const statusText=text=>el('status').textContent=text
 const note=text=>el('log').textContent=(text+'\n'+el('log').textContent).slice(0,3600)
 const sum=(list,key)=>list.reduce((n,r)=>n+r[key],0)
 function summary(list) {
-  return {paired:sum(list,'paired_samples'),single_key_turns:sum(list,'turning_with_one_strafe'),
+  return {sampled_hops:list.flatMap(r=>r.physics?.hops||[]).slice(-8),paired:sum(list,'paired_samples'),single_key_turns:sum(list,'turning_with_one_strafe'),
     both:sum(list,'both_samples'),forward:sum(list,'forward_samples'),samples:sum(list,'samples')}
 }
 class Practice {
   constructor(){this.rows=[];this.history=[];this.watch=null}
-  begin(n){this.watch={goal:Math.min(20,Math.max(1,Math.round(Number(n)||5))),hits:[],rows:[],last:-Infinity}}
+  begin(n){this.watch={demo:!!this.rows.at(-1)?.physics,goal:Math.min(20,Math.max(1,Math.round(Number(n)||5))),hits:[],rows:[],last:-Infinity}}
   ingest(s){
     this.rows.push(s)
     if(this.rows.length>30)this.rows.shift()
     const w=this.watch
     if(!w)return
     w.rows.push(s)
-    for(const t of s.attempt_ms){
+    if(w.demo){
+      for(const h of s.physics?.hops||[]){
+        if(w.hits.length<w.goal)w.hits.push(h)
+      }
+    }else for(const t of s.attempt_ms){
       if(t-w.last>=240 && w.hits.length<w.goal)w.hits.push(t)
       w.last=t
     }
     if(w.hits.length===w.goal || w.rows.length>=45){
-      const result={requested:w.goal,estimated_bursts:w.hits,totals:summary(w.rows),
+      const result={requested:w.goal,source:w.demo?'sampled demo hops':'estimated input bursts',
+        observations:w.hits,totals:summary(w.rows),
         timed_out:w.hits.length<w.goal}
       this.watch=null
       if(w.hits.length){
@@ -67,9 +72,9 @@ class Practice {
   }
   context(reason){
     const recent=this.rows.slice(-6)
-    const overview=this.rows.map(({jpeg,controls,...v})=>v)
+    const overview=this.rows.slice(-12).map(({jpeg,controls,...v})=>v)
     const info={reason,watching:this.watch?.goal||0,completed_drills:this.history,
-      recent_seconds:overview,columns:['ms','keys','dx','dy','wheel'],
+      last_30_samples:summary(this.rows),recent_seconds:overview,columns:['ms','keys','dx','dy','wheel'],
       recent_controls:recent.flatMap(r=>r.controls)}
     const parts=[{type:'input_text',text:'Practice observations only. '+JSON.stringify(info)}]
     for(const r of recent.filter((_,i)=>(recent.length-1-i)%2===0)){
@@ -160,7 +165,7 @@ function receive(c,e){
             tone.start()
             tone.stop(c.audio.currentTime+.12)
           }
-          result='Watching '+c.practice.watch.goal+' new jump bursts. Wait silently.'
+          result='Watching '+c.practice.watch.goal+(c.practice.watch.demo?' sampled jumps.':' new jump bursts.')+' Wait silently.'
         }else if(item.name==='stop_watch'){
           c.practice.watch=null
           result='Observation stopped.'
@@ -181,9 +186,13 @@ function update(c,e){
   c.seen=performance.now()
   share(c,e.active)
   if(!e.active||!e.sample)return
+  const physics=e.sample.physics
+  el('physics').textContent=physics?
+    'Demo · '+physics.last_speed+' units/s · '+physics.matched+'/'+physics.tested+' air commands matched':
+    'Inputs only · no fresh demo samples'
   const review=c.practice.ingest(e.sample)
   const w=c.practice.watch
-  el('metrics').textContent=w?'Watching '+w.hits.length+' / '+w.goal+' estimated attempts':
+  el('metrics').textContent=w?'Watching '+w.hits.length+' / '+w.goal+(w.demo?' sampled jumps':' estimated attempts'):
       'Recent samples: '+c.practice.rows.length+' · Drills in memory: '+c.practice.history.length
   if(review){
     c.pending='Report this drill now, compare with the preceding one if available: '+JSON.stringify(review)

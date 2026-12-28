@@ -48,3 +48,8 @@ test('drill timeout and bounded recent samples',()=>{
   assert.equal(run('practice.rows.length'),30)
   assert.equal(run('practice.watch'),null)
 })
+test('demo mode counts completed sampled jumps instead of wheel bursts',()=>{
+  run('const drill=new Practice();drill.ingest({physics:{hops:[]}});drill.begin(2)')
+  assert.equal(run('drill.ingest({physics:{hops:[]},attempt_ms:[0,500,1000]})'),undefined)
+  assert.equal(run('drill.ingest({physics:{hops:[{delta:4},{delta:2}]},attempt_ms:[]}).source'),'sampled demo hops')
+})
