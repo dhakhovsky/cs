@@ -16,3 +16,17 @@ C sends selected JPEGs (including HUD and any visible chat), sampled movement ke
 Each cloud request independently assesses the last five seconds. The voice uses Windows speech. AI feedback can be wrong. Game Copilot analyzes samples in a separate API request. Frame times use FRCS QPC timestamps. Input times are polling times. Audio peaks are sparse level samples, not a landing detector. Accurate ground contact, acceleration and per-hop velocity require game telemetry. No input injection or game memory access.
 
 Run `py -3 -m unittest -v test_game_copilot` for synthetic checks. Then verify focus pause, both wheel directions, speech and cloud mode manually on Windows.
+
+## Automatic updates and startup
+
+Install once from PowerShell with Git for Windows and access to this private project.
+
+```powershell
+$d = Join-Path $env:LOCALAPPDATA CSGameCopilot
+git clone --branch practice/bhop-coach --single-branch https://github.com/dhakhovsky/cs.git $d
+if ($LASTEXITCODE -eq 0) { py -3 "$d\launch.py" --install }
+```
+
+Use the Game Copilot desktop shortcut thereafter. It fetches and runs the latest fast-forward version of practice/bhop-coach, opens CS through Steam when needed and waits for FRCS. Only use this shortcut while you trust that branch. An update failure stops the launch. Close earlier sessions before updating. F9 exits while focused and closes the FRCS instance started by this launcher.
+
+Startup uses local mode and assumes wheel up for jump. Set the user environment variable CS_JUMP to space or down for other bindings. GameCopilot.cmd still offers manual mode selection.
