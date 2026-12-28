@@ -67,3 +67,35 @@ class Integration(unittest.TestCase):
         with patch.dict(app.os.environ, {'CS_OVERLAY':'0'}), patch.object(app.subprocess,'Popen') as start:
             with app.managed_overlay():
                 start.assert_not_called()
+
+class CenterHUD(unittest.TestCase):
+    def test_adjustment(self):
+        from overlay import opacity, CORNERS
+        self.assertEqual(CORNERS[0],'center')
+        self.assertEqual(position((-1920,40,0,1120),640,320,'center'),(-1280,420))
+        self.assertEqual(opacity(.9,{34}),.8)
+        self.assertEqual(opacity(.8,{33}),.9)
+        self.assertEqual(opacity(1,{33}),1)
+        self.assertEqual(opacity(.2,{34}),.2)
+
+    def test_open_center(self):
+        canvas=Mock()
+        panel=Dashboard()
+        draw(canvas,panel.view(0),1)
+        canvas.create_rectangle.assert_not_called()
+        panel.report(0,sample())
+        data=panel.view(0)
+        draw(canvas,data,1)
+        labels=set()
+        for call in canvas.create_text.call_args_list:
+            x,y=call.args
+            self.assertTrue(abs(x-320)>100 or abs(y-160)>30)
+            labels.add(call.kwargs['text'])
+        for name,value,_ in data['metrics']:
+            self.assertTrue({name,value}<=labels)
+
+    def test_ultrawide(self):
+        from overlay import hud_scale
+        self.assertEqual(hud_scale(3440,1440,1),hud_scale(2560,1440,1))
+        self.assertGreater(hud_scale(3440,1440,1),1)
+        self.assertLessEqual(hud_scale(800,600,2)*640,768)

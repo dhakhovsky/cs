@@ -15,10 +15,12 @@ RED='#ff928a'
 TEXT='#eff6ff'
 MUTED='#a4b7c9'
 BG='#101c2b'
-CORNERS=('top-right','bottom-right','bottom-left','top-left')
+CORNERS=('center','top-right','bottom-right','bottom-left','top-left')
 
 def position(rect,w,h,corner):
     l,t,r,b=rect
+    if corner=="center":
+        return (l+r-w)//2,(t+b-h)//2
     return (max(l,r-w-16) if corner.endswith('right') else l+16,
             max(t,b-h-16) if corner.startswith('bottom') else t+16)
 
@@ -113,41 +115,49 @@ def dpi():
     u.SetProcessDpiAwarenessContext(C.c_void_p(-4))
     return u
 
+def hud_scale(width,height,zoom):
+    return min(zoom*max(1,height/900), (width-32)/640, (height-32)/320)
+
+def opacity(value,taps):
+    return max(.2,min(1,round(value+.1*((33 in taps)-(34 in taps)),2)))
+
 def draw(canvas,data,s):
     canvas.delete('all')
-    def box(x,y,r,b,color):
-        canvas.create_rectangle(x*s,y*s,r*s,b*s,fill=color,outline='')
-    def label(x,y,value,color=TEXT,size=13,anchor='w'):
-        canvas.create_text(x*s,y*s,text=value,fill=color,anchor=anchor,
-                           font=('Segoe UI',-round(size*s),'bold'))
-    box(0,0,4,368,GREEN)
-    label(16,20,'GAME COPILOT',TEXT,14)
-    label(288,20,data['source'],GREEN,11,'e')
+    def label(x,y,value,color=TEXT,size=15):
+        style=dict(text=value,font=('Segoe UI',-round(size*s),'bold'))
+        canvas.create_text(x*s+1,y*s+1,fill='#030609',**style)
+        canvas.create_text(x*s,y*s,fill=color,**style)
+    metrics={name:(value,color) for name,value,color in data['metrics']}
+    def stat(name,x,y,size=17):
+        if name in metrics:
+            value,color=metrics[name]
+            label(x,y,name,TEXT,13)
+            label(x,y+21,value,color,size)
+    stat('Speed',320,37,23)
+    stat('Air change',320,224)
+    for x,names in [(114,['A/D match · 2s','Input / ideal','Ground before']),
+                    (526,['Chain / best','Session peak'])]:
+        for i,name in enumerate(names):
+            stat(name,x,88+i*53)
+    label(526,194,data['source'],GREEN,13)
+    if data['gains']:
+        peak=max(1,max(map(abs,data['gains'])))
+        for i,v in enumerate(reversed(data['gains'])):
+            right=590-i*17
+            canvas.create_rectangle((right-12)*s,220*s,right*s,(220-14*v/peak)*s,
+                                    fill=GREEN if v>=0 else RED,outline='')
+    elif data['source']=='INPUT ONLY':
+        label(526,216,'Record a fresh gc_ demo',TEXT,12)
     for i,k in enumerate('WASD'):
-        left=16+34*i
         on=k in data['keys']
-        box(left,42,left+29,70,GREEN if on else '#25374b')
-        label(left+14,56,k,BG if on else TEXT,13,'center')
+        label(275+i*30,92,k,GREEN if on else MUTED,23 if on else 18)
     x,y,w=data['mouse']
     direction=('←' if x<0 else '→' if x>0 else '·')+(' ↑' if y<0 else ' ↓' if y>0 else '')
-    label(158,56,direction,TEXT,19)
-    label(288,56,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',MUTED,12,'e')
-    for i,(name,value,color) in enumerate(data['metrics']):
-        label(16,93+i*26,name,MUTED)
-        label(288,93+i*26,value,color,14,'e')
-    if data['gains']:
-        label(16,287,'Last hops',MUTED,12)
-        peak=max(1,max(map(abs,data['gains'])))
-        box(110,287,288,288,'#486177')
-        for i,v in enumerate(reversed(data['gains'])):
-            right=288-i*22
-            box(right-15,287,right,287-16*v/peak,GREEN if v>=0 else RED)
-    elif data['source']=='INPUT ONLY':
-        label(16,157,'For speed and jump stats, record',MUTED,13)
-        label(16,178,'a new gc_ demo in CS.',MUTED,13)
-    box(12,310,292,342,'#1a3340')
-    label(20,326,data['cue'],GREEN,14)
-    label(16,355,'F6  Hide     F10  Move     F9  Exit',MUTED,11)
+    label(268,198,direction,TEXT,19)
+    label(363,198,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·')
+    label(320,278,data['cue'],GREEN,16)
+    if data.get('opacity_hint'):
+        label(320,304,data['opacity_hint'],TEXT,13)
 
 def render(messages):
     import tkinter as tk
@@ -156,7 +166,9 @@ def render(messages):
     root.withdraw()
     root.overrideredirect(True)
     root.attributes('-topmost',True)
-    root.attributes('-alpha',max(.25,min(1,float(os.getenv('CS_HUD_ALPHA','.88')))))
+    root.configure(bg=BG)
+    root.attributes('-transparentcolor',BG)
+    applied=None
     canvas=tk.Canvas(root,bg=BG,highlightthickness=0,bd=0)
     canvas.pack(fill='both',expand=True)
     root.geometry('1x1+0+0')
@@ -171,7 +183,7 @@ def render(messages):
         root.destroy()
         raise RuntimeError('Unable to set click-through styles')
     u.ShowWindow(hwnd,0)
-    scale=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
+
     last=time.monotonic()
     previous=None
     while mp.parent_process().is_alive():
@@ -191,13 +203,16 @@ def render(messages):
             previous=None
             continue
         rect,corner,data=message
+        if applied!=data['alpha']:
+            applied=data['alpha']
+            root.attributes('-alpha',applied)
         l,t,r,b=rect
-        s=min(scale,(r-l-32)/304,(b-t-32)/368)
+        s=hud_scale(r-l,b-t,data['zoom'])
         if s<.4:
             u.ShowWindow(hwnd,0)
             previous=None
             continue
-        width,height=round(304*s),round(368*s)
+        width,height=round(640*s),round(320*s)
         left,top=position(rect,width,height,corner)
         geometry=(left,top,width,height)
         if previous!=geometry:
@@ -229,20 +244,36 @@ def run():
     corner=os.getenv('CS_HUD_CORNER',CORNERS[0])
     if corner not in CORNERS:
         corner=CORNERS[0]
+    try:
+        alpha=opacity(float(os.getenv('CS_HUD_ALPHA','.8')),set())
+    except ValueError:
+        alpha=.8
+    try:
+        zoom=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
+    except ValueError:
+        zoom=1
+    hint_until=0
     held=set()
     refresh=read=0
-    print('Overlay ready | F6 hide/show | F10 move | F9 exit | Focus CS',flush=True)
+    print('Overlay ready | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
         while child.is_alive():
             now=time.monotonic()
             focused=win.focused()
-            pressed={key for key in (117,120,121) if focused and win.down(key)}
+            pressed={key for key in (33,34,35,36,117,120,121) if focused and win.down(key)}
             if 120 in pressed:
                 return
             if 117 in pressed-held:
                 enabled=not enabled
             if 121 in pressed-held:
-                corner=CORNERS[(CORNERS.index(corner)+1)%4]
+                corner=CORNERS[(CORNERS.index(corner)+1)%len(CORNERS)]
+            if enabled and (pressed-held)&{33,34}:
+                alpha=opacity(alpha,pressed-held)
+                hint_until=now+1.5
+            if enabled and (pressed-held)&{35,36}:
+                taps=pressed-held
+                zoom=max(.6,min(2,round(zoom+.1*((36 in taps)-(35 in taps)),2)))
+                hint_until=now+1.5
             held=pressed
             active=focused and enabled
             if active!=visible:
@@ -258,7 +289,8 @@ def run():
                     read=now+.25
             if now>=refresh:
                 try:
-                    messages.put_nowait((bounds(win),corner,panel.view(now)) if active else False)
+                    hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
+                    messages.put_nowait((bounds(win),corner,dict(panel.view(now),alpha=alpha,zoom=zoom,opacity_hint=hint)) if active else False)
                 except queue.Full:
                     pass
                 refresh=now+(.05 if active else .15)

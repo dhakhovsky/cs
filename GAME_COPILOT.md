@@ -1,6 +1,6 @@
 # Game Copilot for FRCS
 
-The Game Copilot shortcut includes the overlay by default. Close any standalone overlay first. Focus windowed or borderless CS to see it. F6 toggles the panel and its sampling, F10 changes corners and F9 exits both. Voice is optional. Set CS_OVERLAY=0 before launch to disable the module. The HUD requires Python with tkinter. For speed data start a fresh gc_ demo after launch.
+The Game Copilot shortcut includes the overlay by default. Close any standalone overlay first. Focus windowed or borderless CS to see it. F6 toggles the panel and its sampling, F10 cycles between center (default) and four corners and F9 exits both. Page Up increases HUD opacity and Page Down reduces it in 10-point steps (20–100%). The background stays transparent. Set CS_HUD_ALPHA to a decimal like 0.7 for a startup override (default 0.8). Home enlarges and End shrinks the height-scaled HUD (60–200% zoom, subject to window size). CS_HUD_SCALE sets the starting zoom multiplier. Hotkeys also reach CS. Voice is optional. Set CS_OVERLAY=0 before launch to disable the module. The HUD requires Python with tkinter. For speed data start a fresh gc_ demo after launch.
 
 Windows 11 x64, Python 3.11+ x64 with py launcher, Windows PowerShell 5.1 and an installed speech voice. No pip dependencies. Use the extracted branch root next to FRCS.exe. The older nested FRCS.zip contains only the capture utility.
 
