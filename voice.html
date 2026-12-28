@@ -40,9 +40,9 @@ const token=location.hash.slice(1)
 const post=(path,body,signal)=>fetch(path,{method:'POST',keepalive:path==='/transcript',headers:{'X-Copilot':token},body,signal})
 const statusText=text=>el('status').textContent=text
 const note=text=>el('log').textContent=(text+'\n'+el('log').textContent).slice(0,3600)
-const sum=(list,key)=>list.reduce((n,r)=>n+r[key],0)
+const sum=(list,key)=>list.reduce((n,r)=>n+(r[key]??0),0)
 function summary(list) {
-  return {sampled_hops:list.flatMap(r=>r.physics?.hops||[]).slice(-8),paired:sum(list,'paired_samples'),single_key_turns:sum(list,'turning_with_one_strafe'),
+  return {sampled_hops:list.flatMap(r=>r.physics?.hops||[]).slice(-8),air_pairs:sum(list.map(r=>r.physics||{}),'air_pairs'),air_samples:sum(list.map(r=>r.physics||{}),'air_samples'),
     both:sum(list,'both_samples'),forward:sum(list,'forward_samples'),samples:sum(list,'samples')}
 }
 class Practice {

@@ -31,7 +31,6 @@ class Dashboard:
         self.reset()
 
     def reset(self):
-        self.turns=deque()
         self.mouse=deque()
         self.gains=deque(maxlen=8)
         self.latest=self.last_hop=self.last_model=None
@@ -41,12 +40,9 @@ class Dashboard:
 
     def inputs(self,t,keys,x,y,w):
         self.keys=keys
-        if x and (('A' in keys)!=('D' in keys)):
-            self.turns.append((t,('A' in keys)==(x<0)))
         self.mouse.append((t,x,y,w))
-        for history,span in ((self.turns,2),(self.mouse,.12)):
-            while history and history[0][0]<t-span:
-                history.popleft()
+        while self.mouse and self.mouse[0][0]<t-.12:
+            self.mouse.popleft()
 
     def report(self,t,r):
         if not r:
@@ -69,13 +65,12 @@ class Dashboard:
         live=t-self.updated<2
         hop=self.last_hop if live and t-self.landed<4 else None
         m=self.last_model if live and t-self.modeled<2 else None
-        n=len(self.turns)
-        ratio=sum(ok for _,ok in self.turns)/n if n>=12 else None
+        ratio=self.latest.get('air_match') if live and t-self.updated<.35 else None
         x,y,w=(sum(row[i] for row in self.mouse) for i in [1,2,3])
         metrics=[]
         def add(label,val,color=TEXT):
             metrics.append((label,val,color))
-        add('A/D match · 2s','—' if ratio is None else f'{ratio:.0%}',
+        add('Air A/D · 2s','—' if ratio is None else f'{ratio:.0%}',
             MUTED if ratio is None else GREEN if ratio>=.9 else AMBER)
         cue='Turn left with A, right with D.'
         if ratio is not None and ratio<.7:
@@ -135,7 +130,7 @@ def draw(canvas,data,s):
             label(x,y+21,value,color,size)
     stat('Speed',320,37,23)
     stat('Air change',320,224)
-    for x,names in [(114,['A/D match · 2s','Input / ideal','Ground before']),
+    for x,names in [(114,['Air A/D · 2s','Input / ideal','Ground before']),
                     (526,['Chain / best','Session peak'])]:
         for i,name in enumerate(names):
             stat(name,x,88+i*53)
@@ -185,6 +180,7 @@ def render(messages):
     u.ShowWindow(hwnd,0)
 
     last=time.monotonic()
+    restore_at=0
     previous=None
     while mp.parent_process().is_alive():
         root.update()
@@ -218,6 +214,8 @@ def render(messages):
         if previous!=geometry:
             root.geometry(f'{width}x{height}')
             root.update_idletasks()
+        if previous!=geometry or last>=restore_at:
+            restore_at=last+1
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s)
@@ -230,6 +228,16 @@ def bounds(win):
     if not win.u.GetClientRect(hwnd,C.byref(rect)) or not win.u.ClientToScreen(hwnd,C.byref(point)):
         return (0,0,0,0)
     return point.x,point.y,point.x+rect.right,point.y+rect.bottom
+
+def refresh_demo(panel,demo,folder,now):
+    try:
+        panel.report(now,demo.poll(folder))
+        return .10
+    except Exception as error:
+        print('HUD demo error:',repr(error),flush=True)
+        panel.reset()
+        demo.pause()
+        return 2
 
 def run():
     dpi()
@@ -285,8 +293,7 @@ def run():
             if active:
                 panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
                 if now>=read:
-                    panel.report(now,demo.poll(win.demo_dir))
-                    read=now+.25
+                    read=now+refresh_demo(panel,demo,win.demo_dir,now)
             if now>=refresh:
                 try:
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''

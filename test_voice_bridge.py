@@ -12,7 +12,7 @@ class BridgeTests(unittest.TestCase):
         packet=sample([(10,['A'], -6, 2,120),(58,['D'],8,0,0)],
                       [(25,320,b'abc')],'up',(),1000)
         self.assertEqual(packet['attempt_ms'],[1010])
-        self.assertEqual(packet['paired_samples'],2)
+        self.assertNotIn('paired_samples',packet)
         self.assertEqual(packet['frame_ms'],1025)
         self.assertEqual(packet['controls'],[[1010,'D',2,2,120]])
         self.assertEqual(packet['jpeg'],'YWJj')

@@ -41,9 +41,8 @@ times out, explain how many were observed. Ground_delta is the horizontal speed
 change from previous landing to this takeoff. Loss can include a speed cap or
 collision as well as time on the ground. Never diagnose timing from loss alone.
 Positive horizontal mouse counts mean right. For standard forward hops match A to
-left turns and D to right. Paired counts measure direction agreement only during
-single-key turns, including ground movement. Compare fractions only with enough
-samples. Never claim exact takeoff, landing, air sync or speed from controls alone.
+left turns and D to right. Only score direction from air_pairs divided by air_samples
+with at least 12 eligible airborne demo commands. Never score raw controls. Never claim exact takeoff, landing, air sync or speed from controls alone.
 When physics is available, prefer sampled POV demo horizontal speed (units/s).
 Hops are observed ground-air-ground transitions with a jump command. Their times
 are sample estimates. They may lag inputs because the game buffers demo writes.

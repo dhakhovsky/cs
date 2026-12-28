@@ -115,3 +115,25 @@ class JumpCap(unittest.TestCase):
                 self.assertIsNone(g.penalty_check(other,s))
         with patch.dict(os.environ,CS_PLAYER_MAXSPEED='0'):
             self.assertIsNone(g.penalty_check(p,s))
+
+class AirMatch(unittest.TestCase):
+    def test_ground_air_landing(self):
+        a=g.Analyzer()
+        def tick(i,ground,buttons=512,side=-250):
+            a.add(g.State(i/100,ground,250,0,0,(i-24)%360,0,side,10,250,10,buttons))
+        for i in range(20):
+            tick(i,True)
+        self.assertNotIn('air_samples',a.report())
+        for i in range(20,32):
+            tick(i,False)
+        self.assertNotIn('air_match',a.report())
+        tick(32,False,1024,250)
+        tick(33,False,8,0)
+        tick(34,False,1536,250)
+        r=a.report()
+        self.assertAlmostEqual(r['air_match'],11/12)
+        self.assertEqual(r['air_samples'],1)
+        tick(35,True)
+        self.assertNotIn('air_match',a.report())
+        tick(36,False)
+        self.assertNotIn('air_match',a.report())

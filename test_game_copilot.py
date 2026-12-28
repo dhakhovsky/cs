@@ -32,7 +32,7 @@ class Practice(unittest.TestCase):
         rows=[(i*10,['A'],2,0,120 if i==3 else 0) for i in range(30)]
         stats=c.summarize(rows,'up')
         self.assertEqual(stats['attempt_ms'],[30])
-        self.assertIn('left',c.local(stats))
+        self.assertEqual(c.local(stats),'SKIP')
         self.assertEqual(c.local(c.summarize(rows,'down')),'SKIP')
         self.assertEqual(c.local(c.summarize([(t,k,-x,y,w) for t,k,x,y,w in rows],'up')),'SKIP')
 

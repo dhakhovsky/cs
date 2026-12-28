@@ -11,7 +11,7 @@ Windows 11 x64, Python 3.11+ x64 with py launcher, Windows PowerShell 5.1 and an
 
 ## What leaves the PC
 
-L stays local. It checks prolonged A+D overlap and mismatched turn direction during five-second windows with jump attempts. The counts include ground movement. Raw relative mouse counts assume standard non-inverted horizontal controls. Polling can miss short presses or merge wheel events.
+L stays local. Air A/D uses up to two seconds of the current airborne stretch in a fresh gc_ demo. A dash means no current score. At least 12 timed airborne turns with one lateral movement button and corresponding sidemove are required. Landing clears the display on the next demo update. Buffered recordings can delay it. Voice totals include eligible airborne commands across the review period. Raw input logs still include running. Raw relative mouse counts assume standard non-inverted horizontal controls. Polling can miss short presses or merge wheel events.
 
 C sends selected JPEGs (including HUD and any visible chat), sampled movement keys, relative mouse deltas, wheel, timing and nearby game audio peak values to the OpenAI Responses API. No raw audio, microphone, unrelated keys or desktop capture is sent. Requests use store=false. A separate API key and billing are required. Enter the key at the hidden prompt or use OPENAI_API_KEY. Never paste it into chat. Type SEND only if you agree. Up to twelve requests per minute during active practice. Pause stops new batches. A submitted request or spoken sentence may finish. HTTP errors stop Game Copilot. Check billing or key for 429 or 401.
 

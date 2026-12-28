@@ -140,6 +140,7 @@ class Analyzer:
         self.clear()
     def reset(self):
         self.prev=None
+        self.air_turns=[]
         self.landed=None
         self.landing_speed=None
         self.takeoff=None
@@ -150,6 +151,7 @@ class Analyzer:
         self.tested=0
         self.possible=0
         self.penalties=[]
+        self.air_pairs=self.air_samples=0
         self.air=0
         self.ground=0
     def add(self,s):
@@ -157,6 +159,8 @@ class Analyzer:
         if s is None:
             self.reset()
             return
+        if s.ground or p is None or p.ground or not 0<s.t-p.t<=.1:
+            self.air_turns=[]
         self.prev=s
         self.speeds.append(s.speed)
         self.ground+=int(s.ground)
@@ -185,6 +189,15 @@ class Analyzer:
                         delta=round(s.speed-speed,2),ground_delta=ground_delta,ground_before_ms=wait,air_ms=round(1000*(s.t-start))))
             self.takeoff=None
         elif not p.ground and not s.ground and 0<s.ms<=50 and abs((s.t-p.t)*1000-s.ms)<=1.5:
+            # GoldSrc IN_MOVELEFT / IN_MOVERIGHT. Use the demo command
+            # and yaw together, never mix buffered frames with live keys.
+            key=s.buttons & (512|1024)
+            turn=(s.yaw-p.yaw+180)%360-180
+            if turn and abs(turn)<180 and ((key==512 and s.side<0) or (key==1024 and s.side>0)):
+                ok=(key==512)==(turn>0)
+                self.air_turns.append((s.t,ok))
+                self.air_samples+=1
+                self.air_pairs+=int(ok)
             model=air_step(p.vx,p.vy,s.yaw,s.forward,s.side,s.ms,s.maxspeed,s.airaccel)
             if not model:
                 return
@@ -200,6 +213,12 @@ class Analyzer:
         r=dict(source='POV demo',unconfirmed_rises=self.possible,frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
                last_speed=round(self.speeds[-1],2),peak_speed=round(max(self.speeds),2),
                hops=self.hops[-8:],tested=self.tested,matched=n)
+        if self.air_samples:
+            r.update(air_pairs=self.air_pairs,air_samples=self.air_samples)
+        if self.prev and not self.prev.ground:
+            self.air_turns=[v for v in self.air_turns if v[0]>=self.prev.t-2]
+            if len(self.air_turns)>=12:
+                r['air_match']=sum(ok for _,ok in self.air_turns)/len(self.air_turns)
         if self.penalties:
             r['possible_penalties']=self.penalties
         if n>=5 and n>=.8*self.tested:

@@ -13,7 +13,12 @@ class Overlay(unittest.TestCase):
         for i in range(20):
             p.inputs(i*.01,['D'],1,-2,0)
         v=p.view(.2)
-        self.assertEqual(v['metrics'][0][1],'100%')
+        self.assertEqual(v['metrics'][0][1],'—')
+        p.report(.21,dict(sample(),air_match=.75))
+        self.assertEqual(p.view(.22)['metrics'][0][1],'75%')
+        self.assertEqual(p.view(.6)['metrics'][0][1],'—')
+        p.report(.61,sample())
+        self.assertEqual(p.view(.62)['metrics'][0][1],'—')
         self.assertEqual(v['source'],'INPUT ONLY')
         self.assertGreater(v['mouse'][0],0)
         p.inputs(3,[],0,0,0)
@@ -99,3 +104,22 @@ class CenterHUD(unittest.TestCase):
         self.assertEqual(hud_scale(3440,1440,1),hud_scale(2560,1440,1))
         self.assertGreater(hud_scale(3440,1440,1),1)
         self.assertLessEqual(hud_scale(800,600,2)*640,768)
+
+    def test_demo_recovery(self):
+        from overlay import refresh_demo
+        from test_goldsrc import header,frame
+        from goldsrc import LiveDemo
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        panel=Dashboard()
+        demo=LiveDemo()
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'gc_start.dem'
+            path.write_bytes(header()+frame(.01,ground=0))
+            demo.resume=0
+            refresh_demo(panel,demo,folder,1)
+            self.assertEqual(panel.view(1)['source'],'DEMO + INPUT')
+            draw(Mock(),panel.view(1),1)
+            demo.poll=Mock(side_effect=RuntimeError('test failure'))
+            self.assertEqual(refresh_demo(panel,demo,folder,2),2)
+            self.assertEqual(panel.view(2)['source'],'INPUT ONLY')
