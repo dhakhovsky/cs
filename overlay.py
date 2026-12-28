@@ -4,6 +4,8 @@ import ctypes as C
 from ctypes import wintypes as W
 import multiprocessing as mp
 import os
+import json
+import sys
 import queue
 import time
 from game_copilot import Windows, KEYS
@@ -259,6 +261,7 @@ def run():
     messages=mp.Queue(2)
     child=mp.Process(target=render,args=(messages,),daemon=True)
     child.start()
+    stream='--hud-stream' in sys.argv
     enabled=True
     visible=False
     corner=os.getenv('CS_HUD_CORNER',CORNERS[0])
@@ -309,7 +312,18 @@ def run():
             if now>=refresh:
                 try:
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
-                    messages.put_nowait((bounds(win),corner,dict(panel.view(now),alpha=alpha,zoom=zoom,opacity_hint=hint)) if active else False)
+                    view=dict(panel.view(now),alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
+                    messages.put_nowait((bounds(win),corner,view) if active else False)
+                    if stream:
+                        row=dict(at=now,visible=active)
+                        if active:
+                            row.update(view,corner=corner)
+                            if view['source']=='DEMO + INPUT':
+                                r=panel.latest
+                                row.update(demo=demo.path.name,demo_ms=r.get('demo_ms'),
+                                           grounded=r.get('grounded'),eligible_turns=r.get('eligible_turns',0),
+                                           age_ms=round((now-panel.updated)*1000))
+                        print('HUD:'+json.dumps(row,separators=(',',':')),flush=True)
                 except queue.Full:
                     pass
                 refresh=now+(.05 if active else .15)

@@ -206,15 +206,62 @@ def worker(jobs,key,state,recorder):
         finally:
             jobs.task_done()
 
+class HudFeed:
+    def __init__(self,recorder):
+        self.recorder=recorder
+        self.latest=None
+
+    def read(self,pipe):
+        log=None
+        failed=False
+        try:
+            for line in pipe:
+                if not line.startswith('HUD:'):
+                    print(line.rstrip(),flush=True)
+                    continue
+                row=json.loads(line[4:])
+                at=row.pop('at')
+                row['ms']=round((at-self.recorder.started)*1000)
+                self.latest=(at,row)
+                if failed or os.getenv('CS_HUD_LOG')=='0':
+                    continue
+                try:
+                    if not log and (row.get('demo') or self.recorder.events):
+                        path=self.recorder.ensure_folder()/'overlay.jsonl'
+                        log=path.open('x',encoding='utf8',buffering=1)
+                        print('HUD log:',path,flush=True)
+                    if log:
+                        log.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
+                except OSError as error:
+                    failed=True
+                    print('HUD log unavailable:',error,flush=True)
+        finally:
+            if log:
+                log.close()
+            self.latest=None
+
+    def snapshot(self,since):
+        item=self.latest
+        if not item or item[0]<since or time.monotonic()-item[0]>.5:
+            return None
+        # Keep local filenames and window settings out of voice context.
+        return {k:v for k,v in item[1].items() if k not in ('demo','alpha','zoom','corner','opacity_hint')}
+
 @contextmanager
-def managed_overlay():
+def managed_overlay(feed=None):
+    reader=None
     child = None
     if os.getenv('CS_OVERLAY', '1') != '0':
         try:
             child = subprocess.Popen(
-                [sys.executable, '-B', str(Path(__file__).with_name('overlay.py'))],
-                stdin=subprocess.DEVNULL,
+                [sys.executable, '-B', str(Path(__file__).with_name('overlay.py'))]+(['--hud-stream'] if feed else []),
+                # stdout is a private pipe for the local HUD sampler.
+                stdin=subprocess.DEVNULL,stdout=subprocess.PIPE if feed else None,
+                text=True,encoding='utf8',errors='replace',
                 env={k:v for k,v in os.environ.items() if k.upper() != 'OPENAI_API_KEY'})
+            if feed:
+                reader=threading.Thread(target=feed.read,args=(child.stdout,),daemon=True)
+                reader.start()
         except OSError as error:
             print('Overlay unavailable:', error, flush=True)
     try:
@@ -224,6 +271,8 @@ def managed_overlay():
         if child is not None and child.poll() is None:
             child.terminate()
             child.wait(timeout=3)
+        if reader:
+            reader.join(1)
 
 def main():
     parser = argparse.ArgumentParser()
@@ -239,11 +288,13 @@ def main():
         key = os.getenv('OPENAI_API_KEY') or getpass.getpass('OpenAI API key: ')
         if not key:
             return
-    with managed_overlay():
-        run_session(win, args, key)
-
-def run_session(win, args, key):
     recorder=Recorder()
+    feed=HudFeed(recorder)
+    with managed_overlay(feed):
+        run_session(win, args, key, recorder, feed)
+
+def run_session(win, args, key, recorder, feed):
+    hud_since=time.monotonic()
     if os.getenv('CS_LOG')=='1':
         recorder.start(args.jump)
     print('F5 starts a local log without voice. F4 pins HUD in voice mode. F9 finalizes logs.')
@@ -289,6 +340,7 @@ def run_session(win, args, key):
             rows,frames = [],[]
             if bridge:
                 bridge.publish(active)
+            hud_since=time.monotonic()
             recorder.toggle(active)
             pinned=None
             demo.pause()
@@ -328,6 +380,7 @@ def run_session(win, args, key):
                     print('No fresh FRCS frame. Check preview and press F8.')
                     continue
                 packet=sample(rows,frames,bridge.jump,previous,offset)
+                packet['overlay']=feed.snapshot(hud_since)
                 if pinned:
                     packet['pinned']=pinned
                     pinned=None

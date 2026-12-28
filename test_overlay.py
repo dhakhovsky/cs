@@ -140,3 +140,28 @@ class BufferedAir(unittest.TestCase):
             self.assertEqual(values['Air A/D · 2s'],'—')
             self.assertEqual(values['Last air A/D'],'100%' if length==40 else '5/12 turns')
             self.assertNotIn('Last air A/D',[k for k,_,_ in panel.view(5)['metrics']])
+
+class HudLog(unittest.TestCase):
+    def test_shared_reading(self):
+        import game_copilot as app
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import time,json
+        with TemporaryDirectory() as folder:
+            recorder=app.Recorder(Path(folder))
+            feed=app.HudFeed(recorder)
+            row=dict(Dashboard().view(3),visible=True,at=time.monotonic(),demo='gc_private.dem',demo_ms=234)
+            def stream():
+                yield 'HUD:'+json.dumps(row)
+                self.assertIsNone(feed.snapshot(row['at']+1))
+                snap=feed.snapshot(0)
+                self.assertNotIn('demo',snap)
+                self.assertEqual(snap['demo_ms'],234)
+                recorder.start('space')
+                saved=json.loads((recorder.folder/'overlay.jsonl').read_text(encoding='utf8'))
+                self.assertEqual(saved['metrics'],snap['metrics'])
+                self.assertEqual(saved['metrics'][0][1],'—')
+                self.assertEqual(saved['demo'],row['demo'])
+                recorder.close()
+            feed.read(stream())
+            self.assertIsNone(feed.snapshot(0))

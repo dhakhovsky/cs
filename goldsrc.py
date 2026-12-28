@@ -221,8 +221,11 @@ class Analyzer:
             r['completed_air']=self.completed_air
         if self.air_samples:
             r.update(air_pairs=self.air_pairs,air_samples=self.air_samples)
+        if self.prev:
+            r.update(demo_ms=round(self.prev.t*1000),grounded=self.prev.ground)
         if self.prev and not self.prev.ground:
             self.air_turns=[v for v in self.air_turns if v[0]>=self.prev.t-2]
+            r['eligible_turns']=len(self.air_turns)
             if len(self.air_turns)>=12:
                 r['air_match']=sum(ok for _,ok in self.air_turns)/len(self.air_turns)
         if self.penalties:

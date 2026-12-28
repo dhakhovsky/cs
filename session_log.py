@@ -26,12 +26,18 @@ class Recorder:
     def ms(self):
         return round((time.monotonic()-self.started)*1000)
 
+    def ensure_folder(self):
+        with self.lock:
+            if not self.folder:
+                self.folder=self.root/(datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid4().hex[:6])
+                self.folder.mkdir(parents=True)
+            return self.folder
+
     def start(self,jump):
         with self.lock:
             if self.events:
                 return
-            self.folder=self.root/(datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid4().hex[:6])
-            self.folder.mkdir(parents=True)
+            self.ensure_folder()
             self.text=(self.folder/'transcript.txt').open('x',encoding='utf8',buffering=1)
             self.events=(self.folder/'timeline.jsonl').open('x',encoding='utf8')
             self.write('session',start_epoch=self.wall,jump=jump)
