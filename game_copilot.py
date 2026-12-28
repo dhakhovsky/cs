@@ -3,7 +3,9 @@ import argparse
 import base64
 import ctypes as C
 import getpass
+from pathlib import Path
 import goldsrc
+from session_log import Recorder, link
 import json
 import os
 import queue
@@ -185,7 +187,7 @@ def ask(key,body):
     return ' '.join(p['text'] for item in result['output'] for p in item.get('content',[])
                     if p['type']=='output_text').strip()
 
-def worker(jobs,key,state):
+def worker(jobs,key,state,recorder):
     last,spoken = '',0
     while True:
         epoch,stats,rows,frames,created = jobs.get()
@@ -198,6 +200,7 @@ def worker(jobs,key,state):
             if cue == last and time.monotonic()-spoken<20:
                 continue
             last,spoken = cue,time.monotonic()
+            recorder.speech('Copilot',cue)
             print('Game Copilot:',cue,flush=True)
             subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',
                 'Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak([Console]::In.ReadToEnd())'],
@@ -224,9 +227,16 @@ def main():
         key = os.getenv('OPENAI_API_KEY') or getpass.getpass('OpenAI API key: ')
         if not key:
             return
+    recorder=Recorder()
+    if os.getenv('CS_LOG')=='1':
+        recorder.start(args.jump)
+    print('F5 starts a local log without voice. F4 pins HUD in voice mode. F9 finalizes logs.')
+    record_held=False
+    pin_held=False
+    pinned=None
     jobs = queue.Queue(1)
     state = [0,False]
-    threading.Thread(target=worker,args=(jobs,key,state),daemon=True).start()
+    threading.Thread(target=worker,args=(jobs,key,state,recorder),daemon=True).start()
     demo = goldsrc.LiveDemo()
     print('Optional physics: record gc_practice in the CS console using a fresh gc_ name.')
     bridge = None
@@ -240,11 +250,17 @@ def main():
         focused = win.focused()
         if focused and win.down(120):
             break
+        record_key=focused and win.down(116)
+        if record_key and not record_held and not recorder.events:
+            recorder.start(bridge.jump if bridge else args.jump)
+            demo.pause()
+        record_held=record_key
         voice_key = focused and win.down(118)
         if voice_key and not voice_held:
             from voice_bridge import Bridge, sample
             if bridge is None:
-                bridge = Bridge()
+                bridge = Bridge(recorder,args.jump)
+            recorder.toggle(False)
             bridge.publish(False)
             active = False
             state[0]+=1
@@ -257,6 +273,8 @@ def main():
             rows,frames = [],[]
             if bridge:
                 bridge.publish(active)
+            recorder.toggle(active)
+            pinned=None
             demo.pause()
             offset = 0
             previous = ()
@@ -271,6 +289,16 @@ def main():
             ms = (now-start)//10000
             keys = [name for name,vk in KEYS.items() if win.down(vk)]
             rows.append((ms,keys,dx,dy,w))
+            if recorder.events:
+                recorder.write('input',keys=keys,dx=dx,dy=dy,wheel=w)
+            pin=win.down(115)
+            if bridge and pin and not pin_held:
+                snap=frame(win.read,now)
+                if snap and snap[0]>=start:
+                    pinned=base64.b64encode(snap[1]).decode()
+                    recorder.write('hud_pin')
+                    print('HUD pinned for your next question.',flush=True)
+            pin_held=pin
             if ms-last>=950:
                 f = frame(win.read,now)
                 if f and f[0]>=start and (not frames or (f[0]-start)//10000>frames[-1][0]):
@@ -279,11 +307,16 @@ def main():
             if bridge and ms>=1000:
                 if not frames or ms-last>1300:
                     bridge.publish(False)
+                    recorder.toggle(False)
                     active=False
                     print('No fresh FRCS frame. Check preview and press F8.')
                     continue
-                packet=sample(rows,frames,args.jump,previous,offset)
-                physics=demo.poll(win.demo_dir)
+                packet=sample(rows,frames,bridge.jump,previous,offset)
+                if pinned:
+                    packet['pinned']=pinned
+                    pinned=None
+                physics=demo.poll(win.demo_dir,recorder)
+                recorder.write("window",physics=physics)
                 if physics:
                     packet['physics']=physics
                     print('Demo physics:',physics,flush=True)
@@ -294,7 +327,8 @@ def main():
                 start,last,rows,frames=now,-1000,[],[]
             elif ms>=5000:
                 stats = summarize(rows,args.jump,previous)
-                physics=demo.poll(win.demo_dir)
+                physics=demo.poll(win.demo_dir,recorder)
+                recorder.write("window",physics=physics)
                 if physics:
                     stats['physics']=physics
                 previous = keys
@@ -309,6 +343,14 @@ def main():
     state[0]+=1
     if bridge:
         bridge.close()
+    recorder.close()
+    if recorder.folder and win.demo_dir:
+        for path in Path(win.demo_dir).glob('gc_*.dem'):
+            try:
+                if path.stat().st_mtime>=recorder.wall:
+                    link(recorder.folder,path)
+            except (ValueError,OSError) as error:
+                print('Demo review:',error)
 
 if __name__=='__main__':
     main()

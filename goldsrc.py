@@ -21,6 +21,7 @@ class State:
     maxspeed: float
     airaccel: float
     buttons: int
+    xyz: tuple=()
 
     @property
     def speed(self):
@@ -58,14 +59,15 @@ def decode(buf,t):
     if inter or paused or spec or health<=0 or water>=2 or ground < -1:
         return None
     vx,vy,vz=unpack_from('<3f',buf,92)
+    xyz=unpack_from('<3f',buf,104)
     yaw=unpack_from('<f',buf,244)[0]
     forward,side=unpack_from('<2f',buf,252)
     maxspeed=unpack_from('<f',buf,296)[0]
     accel=unpack_from('<f',buf,308)[0]
-    if not all(math.isfinite(x) and abs(x)<100000 for x in (t,vx,vy,vz,yaw,forward,side,maxspeed,accel)):
+    if not all(math.isfinite(x) and abs(x)<100000 for x in (t,vx,vy,vz,yaw,forward,side,maxspeed,accel,*xyz)):
         return None
     return State(t,ground!=-1,vx,vy,vz,yaw,forward,side,buf[238],maxspeed,accel,
-                 unpack_from('<H',buf,266)[0])
+                 unpack_from('<H',buf,266)[0],xyz)
 
 class Demo:
     def __init__(self):
@@ -123,6 +125,7 @@ class Analyzer:
         self.hops=[]
         self.steps=[]
         self.tested=0
+        self.possible=0
         self.air=0
         self.ground=0
     def add(self,s):
@@ -138,6 +141,8 @@ class Analyzer:
             self.landed=self.takeoff=None
             return
         if p.ground and not s.ground:
+            if s.vz>0 and not (s.buttons|p.buttons)&2:
+                self.possible+=1
             if s.vz>0 and (s.buttons|p.buttons)&2:
                 wait=None if self.landed is None else round(1000*(s.t-self.landed))
                 ground_delta=None if wait is None or wait>500 else round(s.speed-self.landing_speed,2)
@@ -165,7 +170,7 @@ class Analyzer:
         if not self.speeds:
             return None
         n=len(self.steps)
-        r=dict(source='POV demo',frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
+        r=dict(source='POV demo',unconfirmed_rises=self.possible,frames=len(self.speeds),air_frames=self.air,ground_frames=self.ground,
                last_speed=round(self.speeds[-1],2),peak_speed=round(max(self.speeds),2),
                hops=self.hops[-8:],tested=self.tested,matched=n)
         if n>=5 and n>=.8*self.tested:
@@ -203,7 +208,7 @@ class LiveDemo:
     def pause(self):
         self.skip=True
         self.resume=time.time()
-    def poll(self,folder):
+    def poll(self,folder,recorder=None):
         if not folder:
             return
         try:
@@ -224,6 +229,8 @@ class LiveDemo:
                 for state in self.parser.read(f,25000):
                     if not self.skip:
                         self.analyzer.add(state)
+                        if recorder and state is not None:
+                            recorder.position(path,state)
             if self.skip:
                 self.analyzer.reset()
                 self.analyzer.clear()

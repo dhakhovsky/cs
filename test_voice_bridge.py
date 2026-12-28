@@ -1,4 +1,7 @@
 import http.client
+import tempfile
+from pathlib import Path
+from session_log import Recorder
 import json
 import unittest
 from unittest.mock import patch
@@ -27,7 +30,9 @@ class BridgeTests(unittest.TestCase):
 
     @patch('voice_bridge.negotiate',return_value=b'answer')
     def test_origin_and_stream(self,call):
-        bridge=Bridge()
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        bridge=Bridge(Recorder(Path(tmp.name)))
         self.addCleanup(bridge.close)
         def request(path,origin,token):
             con=http.client.HTTPConnection('127.0.0.1',bridge.http.server_port,timeout=3)

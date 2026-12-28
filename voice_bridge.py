@@ -1,5 +1,6 @@
 """Ephemeral loopback signaling and a read-only FRCS feed for Game Copilot."""
 import base64
+from session_log import Recorder
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,15 @@ or wait before commenting. Do not speak before calling it. For a watch request w
 a count choose five. Wait silently until the app sends the result. If asked to stop
 watching, call stop_watch. The user can interrupt and ask other questions.
 The client sends a recent timed sample with each question and after a drill.
+Never conclude that Denis was not jumping or bunny hopping from missing detections.
+Report what was detected, including air_frames, unconfirmed_rises and jump attempts.
+Missing buttons, sparse demo samples, wrong jump binding or delayed writes can hide jumps.
+Do not label a rise alone as a confirmed jump. When asked about game stats, read
+the pinned HUD first. Explain each legible label and unit, what changed, whether
+higher or lower usually helps, and why. UPS means horizontal units per second in
+a speed display. Prestrafe is speed before takeoff. Gain/loss describe changes,
+sync definitions vary by plugin. Never equate HUD sync to input match or invent
+thresholds. If unreadable ask for F4 while the stats are visible or exact labels.
 Jump bursts are estimates from space or wheel events, not confirmed jumps.
 When the watch source is sampled demo hops count those instead. If the watch
 times out, explain how many were observed. Ground_delta is the horizontal speed
@@ -40,7 +50,7 @@ not turning or route time. Never infer a precise mouse correction from it. Disti
 data is missing, say so. Never claim to control the game."""
 
 SESSION = dict(type='realtime', model='gpt-realtime-2.1', instructions=INSTRUCTIONS,
-    audio={'input':{'turn_detection':{'type':'server_vad','silence_duration_ms':550,
+    audio={'input':{'transcription':{'model':'whisper-1'},'turn_detection':{'type':'server_vad','silence_duration_ms':550,
         'create_response':False,'interrupt_response':True}},'output':{'voice':'marin'}},
     tools=[
         dict(type='function',name='watch_attempts',description='Silently observe the next 1 to 20 jump input bursts.',
@@ -64,6 +74,9 @@ def negotiate(sdp,key):
 def sample(rows,frames,jump,previous,offset):
     from game_copilot import summarize
     stats=summarize(rows,jump,previous)
+    stats['wheel_up_samples']=sum(r[4]>0 for r in rows)
+    stats['wheel_down_samples']=sum(r[4]<0 for r in rows)
+    stats['space_samples']=sum('space' in r[1] for r in rows)
     stats['attempt_ms']=[offset+t for t in stats['attempt_ms']]
     stats['end_ms']=offset+rows[-1][0]
     stats['samples']=len(rows)
@@ -82,7 +95,9 @@ def sample(rows,frames,jump,previous,offset):
     return stats
 
 class Bridge:
-    def __init__(self):
+    def __init__(self,recorder=None,jump='up'):
+        self.recorder=recorder or Recorder()
+        self.jump=jump
         self.lock=threading.Lock()
         self.token=secrets.token_urlsafe(32)
         self.http=ThreadingHTTPServer(('127.0.0.1',0),Handler)
@@ -107,6 +122,7 @@ class Bridge:
         self.closed=True
         self.http.shutdown()
         self.http.server_close()
+        self.recorder.close()
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -135,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,b'Forbidden')
         if self.path=='/feed':
             return self.stream(b)
-        if self.path!='/session':
+        if self.path not in ('/session','/transcript'):
             return self.reply(404,b'Unknown route')
         self.connection.settimeout(30)
         try:
@@ -143,12 +159,32 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<size<100000:
                 raise ValueError()
             data=json.loads(self.rfile.read(size))
+            if self.path=='/transcript':
+                if data.get('role')=='start':
+                    b.recorder.mark(data.get('item'))
+                    return self.reply(200,b'')
+                saved=b.recorder.speech(data.get('role'),data.get('text'),data.get('item',''))
+                return self.reply(200 if saved else 400,b'')
+            jump=data.get('jump') or b.jump
+            if jump not in ('up','down','space'):
+                raise ValueError()
             key=data.get('key','').strip() or os.getenv('OPENAI_API_KEY','').strip()
             if not key:
                 return self.reply(400,b'Enter an OpenAI API key.')
             answer=negotiate(data['sdp'].encode(),key)
+            b.jump=jump
+            b.recorder.start(jump)
+            b.recorder.write('voice_connected',jump=jump)
         except urllib.error.HTTPError as ex:
-            return self.reply(502,('OpenAI HTTP %s. Check your API key, model access and billing.'%ex.code).encode())
+            try:
+                code=json.loads(ex.read(8192)).get('error',{}).get('code')
+            except (ValueError,AttributeError):
+                code=None
+            reason={'insufficient_quota':'Check API credit balance and spending limit.',
+                    'credit_balance_exhausted':'API credits exhausted.',
+                    'rate_limit_exceeded':'Rate limit reached. Wait and retry.'}.get(code,
+                    'Check key, model access and billing.')
+            return self.reply(502,('OpenAI HTTP %s. %s'%(ex.code,reason)).encode())
         except (OSError,ValueError,KeyError,AttributeError):
             return self.reply(502,b'Could not start voice. Check connectivity and retry.')
         return self.reply(200,answer,'application/sdp')

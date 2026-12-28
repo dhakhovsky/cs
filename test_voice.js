@@ -7,6 +7,7 @@ const elements={}
 const sandbox={
   document:{getElementById:id=>elements[id]??={textContent:''},addEventListener(){}},
   window:{addEventListener(){}},location:{hash:'#demo'},performance,clearInterval,
+  posts:[],fetch:async(path,params)=>{sandbox.posts.push([path,JSON.parse(params.body)]);return {ok:true}},
   sent:[], mic:{enabled:false}, stopped:false
 }
 const run=code=>vm.runInNewContext(code,sandbox)
@@ -52,4 +53,13 @@ test('demo mode counts completed sampled jumps instead of wheel bursts',()=>{
   run('const drill=new Practice();drill.ingest({physics:{hops:[]}});drill.begin(2)')
   assert.equal(run('drill.ingest({physics:{hops:[]},attempt_ms:[0,500,1000]})'),undefined)
   assert.equal(run('drill.ingest({physics:{hops:[{delta:4},{delta:2}]},attempt_ms:[]}).source'),'sampled demo hops')
+})
+test('both speaker transcripts and the pinned HUD are retained for their intended use',()=>{
+  run(`live={active:true};emit('input_audio_buffer.speech_started',{item_id:'q'})
+    emit('conversation.item.input_audio_transcription.completed',{item_id:'q',transcript:'What is sync?'})
+    emit('response.output_audio_transcript.done',{item_id:'a',transcript:'It depends on the plugin.'})`)
+  assert.deepEqual(sandbox.posts.slice(-3).map(p=>p[1].role),['start','You','Copilot'])
+  run("const hud=new Practice();hud.ingest({pinned:'YWJj',controls:[],attempt_ms:[]})")
+  assert.equal(run("hud.context('HUD').at(-1).type"),'input_image')
+  assert.equal(run("hud.context('HUD').length"),1)
 })

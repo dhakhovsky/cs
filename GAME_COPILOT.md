@@ -63,3 +63,24 @@ py -3 "$env:LOCALAPPDATA\CSGameCopilot\goldsrc.py" "C:\Program Files (x86)\Steam
 - The horizontal air model assumes unit entity friction, no collisions or external forces and demo movevars as the speed cap and air acceleration. Weapon limits, modified servers and prediction can disagree. It compares adjacent airborne samples within 1.5 ms of command duration and accepts horizontal prediction error up to 0.15 UPS. A model report needs five matches and at least 80 percent coverage of tested commands. These and the spoken cue cutoffs are engineering choices, not expert benchmarks. Zero acceleration can match multiple settings. A match does not prove causation. The offline report summarizes the recording and lists its last eight detected hops.
 
 References: [Half-Life movement equations](https://www.jwchong.com/hl/movement), [strafe optimization](https://www.jwchong.com/hl/strafing), [Valve ref_params](https://github.com/ValveSoftware/halflife/blob/master/common/ref_params.h), [GoldSrc demo layout](https://github.com/cgdangelo/talent/blob/main/libraries/parser-goldsrc/docs/demo-structure.md). Run `python -m unittest test_goldsrc` for synthetic physics and parser tests.
+
+## Session recording and reviewing a demo
+
+Each Game Copilot run saves one local session once you connect voice or press F5. F5 enables local logging even if voice billing or setup fails. For automatic local logging set CS_LOG=1 before launch. F8 controls monitoring, F9 finalizes the files. Disconnect releases the mic. Local input logging remains armed until exit. The overlay has its own process and does not record sessions.
+
+1. Launch the desktop shortcut. In CS press F7, select your actual jump binding and click **Connect voice & save**. Microphone transcription uses a paid API model. The launcher's usual default is wheel up. Avoid selecting wheel down if you use that for duck.
+2. Start a new first-person demo in the CS console with a unique name like `record gc_drill01`. Use one map per demo. Close the console and press F8. The companion never types console commands or changes binds.
+3. Press F4 while a stat is visible, allow a second for the sample and ask what it means. The next question or drill response includes the pinned FRCS frame. A pin can include game chat. A blurry HUD may still require a screenshot or the exact text. No screenshot is written to the session logs.
+4. Let the final answer finish. In CS enter `stop` to finish the demo **before** pressing F9. F9 attempts to link fresh gc_ demos. If necessary run the following command with the original demo path and session folder.
+   
+```powershell
+py -3 "$env:LOCALAPPDATA\CSGameCopilot\session_log.py" "C:\path\gc_drill01.dem" --folder "$env:LOCALAPPDATA\GameCopilot\Sessions\YOUR_SESSION"
+```
+
+Use Win+R and open `%LOCALAPPDATA%\GameCopilot\Sessions`. Each timestamped folder contains:
+
+- transcript.txt — both sides as text, system notes and elapsed times. Delayed text can appear out of order. Transcription can be wrong. Interrupted replies may include generated words you did not hear. Failed calls have no conversation to recover.
+- timeline.jsonl — movement-only keys, relative mouse counts and wheel samples, pause markers, transcript events, physics reports and available demo XYZ, horizontal/vertical velocity, yaw, ground state and command buttons. Position ms is delivery time. demo_ms is recording time. Buffered data may arrive late.
+- gc_NAME.linked.jsonl — review copy with approximate demo time and the nearest player state within 100 ms of that estimate. Check the alignment method in the first line. Speech uses the observed start event if available. Game buffering, network delay, file creation time and clock drift can shift alignment. Coordinates are game-world units. No clock offset is guaranteed frame accurate. The original demo stays in cstrike.
+
+Review files before sharing. Session files are plain text and remain on this PC until deleted. They do not automatically reach ChatGPT. The companion doesn't save raw microphone audio, credentials or images. CS independently records its own demo, which may contain chat. F8 does not pause the CS demo. Test with `python -m unittest test_session_log test_voice_bridge` and `node --test test_voice.js`.
