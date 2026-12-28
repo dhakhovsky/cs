@@ -1,7 +1,7 @@
 import unittest
 import struct
 from unittest.mock import patch
-import coach as c
+import game_copilot as c
 
 class Practice(unittest.TestCase):
     def setUp(self):
@@ -41,7 +41,7 @@ class Practice(unittest.TestCase):
         rows=[(i,['space','D'],3,0,0) for i in range(40)]
         self.assertEqual(c.summarize(rows,'space')['attempt_ms'],[0])
 
-    @patch('coach.urllib.request.urlopen')
+    @patch('game_copilot.urllib.request.urlopen')
     def test_cloud(self,send):
         send.return_value.__enter__.return_value.read.return_value=b'{"output":[{"content":[{"type":"output_text","text":"SKIP"}]}]}'
         body=c.payload({},[],[(10,12,b'jpeg')])

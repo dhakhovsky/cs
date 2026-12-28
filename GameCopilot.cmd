@@ -1,4 +1,5 @@
 @echo off
+title Game Copilot
 cd /d "%~dp0"
 py -3 -c "import sys;assert sys.version_info >= (3,11) and sys.maxsize > 2**32" 2>nul
 if errorlevel 1 (
@@ -15,8 +16,8 @@ if errorlevel 2 set "jump=down"
 if errorlevel 3 set "jump=space"
 choice /c LC /m "L local only, C cloud vision (paid OpenAI API)"
 if errorlevel 2 (
- py -3 coach.py --jump %jump% --cloud
+ py -3 game_copilot.py --jump %jump% --cloud
 ) else (
- py -3 coach.py --jump %jump%
+ py -3 game_copilot.py --jump %jump%
 )
 pause
