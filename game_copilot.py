@@ -58,20 +58,21 @@ def mouse(raw):
     return dx,dy,delta if flags&1024 else 0
 
 class Windows:
-    def __init__(self):
+    def __init__(self, *, capture=True):
         if C.sizeof(C.c_void_p)!=8:
             raise SystemExit('Use x64 Python')
         self.u = u = C.WinDLL('user32',use_last_error=True)
         k = self.k = C.WinDLL('kernel32',use_last_error=True)
         for fn in (k.OpenFileMappingW,k.MapViewOfFile,k.OpenProcess,u.CreateWindowExW,u.GetForegroundWindow):
             fn.restype = C.c_void_p
-        handle = k.OpenFileMappingW(4,0,r'Local\FRCS.v2')
-        if not handle:
-            raise SystemExit('Start FRCS.exe first and check preview.')
-        self.addr = k.MapViewOfFile(W.HANDLE(handle),4,0,0,MB+128*SLOT)
-        k.CloseHandle(W.HANDLE(handle))
-        if not self.addr:
-            raise C.WinError()
+        if capture:
+            handle = k.OpenFileMappingW(4,0,r'Local\FRCS.v2')
+            if not handle:
+                raise SystemExit('Start FRCS.exe first and check preview.')
+            self.addr = k.MapViewOfFile(W.HANDLE(handle),4,0,0,MB+128*SLOT)
+            k.CloseHandle(W.HANDLE(handle))
+            if not self.addr:
+                raise C.WinError()
         self.hwnd = u.CreateWindowExW(0,'STATIC','Game Copilot',0,0,0,0,0,None,None,None,None)
         if not self.hwnd:
             raise C.WinError()
