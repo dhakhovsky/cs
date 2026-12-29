@@ -38,7 +38,7 @@ class Dashboard:
 
     def reset(self):
         self.effect=None
-        self.fire=None
+        self.fire=deque(maxlen=4)
         self.cap=None
         self.completed=None
         self.saved_score=None
@@ -157,7 +157,7 @@ class Dashboard:
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
-        fire=self.fire if live and self.fire and 0<=t-self.fire[0]<hop_fx.FIRE_TIME else None
+        fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME] if live else []
         return dict(fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
@@ -177,8 +177,8 @@ def layout(rect,corner,zoom,recap):
     s=hud_scale(r-l,b-t,zoom)
     if corner=='center':
         # Keep the crosshair fixed even when the bottom recap opens.
-        s=min(s,(r-l-32)/800,(b-t-32)/644)
-        width,height=800,500
+        s=min(s,(r-l-32)/800,(b-t-32)/784)
+        width,height=800,640
     else:
         if recap:
             s=min(s,(b-t-32)/392)
@@ -195,15 +195,9 @@ def draw(canvas,data,s,center=False):
         canvas.create_text(x*s,y*s,fill=color,**style)
     canvas.delete('all')
     dx=80 if center else 0
-    gap=180 if center else 0
+    gap=320 if center else 0
     # Draw upper instruments in their original coordinates, then center
     # them horizontally. Only the trace and coaching text move down.
-    if data.get('effect') and not data.get('opacity_hint'):
-        at,delta=data['effect']
-        hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
-    if data.get('halo'):
-        at,event=data['halo']
-        harmony.halo(canvas,s,event,time.monotonic()-at,data.get('intensity',1))
     steering.paint(canvas,label_steer,s,data['steer'],data['keys'],gap)
     if center:
         canvas.move('all',dx*s,0)
@@ -218,7 +212,7 @@ def draw(canvas,data,s,center=False):
     stat('Speed',320,10,25)
     left,right=(42,598) if center else (114,526)
     row=78 if center else 53
-    first=119 if center else 88
+    first=189 if center else 88
     last=first+3*row
     stat('Air change',right,last)
     for x,names in [(left,['Air A/D · 2s','Input / ideal','Ground before']),
@@ -246,26 +240,40 @@ def render(messages):
     import tkinter as tk
     u=dpi()
     root=tk.Tk()
-    root.withdraw()
-    root.overrideredirect(True)
-    root.attributes('-topmost',True)
-    root.configure(bg=BG)
-    root.attributes('-transparentcolor',BG)
+    def layer(window,alpha):
+        window.withdraw()
+        window.overrideredirect(True)
+        window.attributes('-topmost',True)
+        window.configure(bg=BG)
+        window.attributes('-transparentcolor',BG)
+        canvas=tk.Canvas(window,bg=BG,highlightthickness=0,bd=0)
+        canvas.pack(fill='both',expand=True)
+        window.geometry('1x1+0+0')
+        window.attributes('-alpha',alpha)
+        window.deiconify()
+        window.update_idletasks()
+        u.GetParent.restype=W.HWND
+        hwnd=W.HWND(u.GetParent(W.HWND(window.winfo_id())))
+        # Layered + transparent routes clicks through. Never activate or appear in Alt-Tab.
+        flags=0x80000|0x20|0x08000000|0x80
+        u.SetWindowLongW(hwnd,-20,u.GetWindowLongW(hwnd,-20)|flags)
+        if not hwnd or u.GetWindowLongW(hwnd,-20)&flags!=flags:
+            window.destroy()
+            raise RuntimeError('Unable to set click-through styles')
+        u.ShowWindow(hwnd,0)
+
+        return canvas,hwnd
+
+    canvas,hwnd=layer(root,.6)
+    mist=tk.Toplevel(root)
+    sparks,fx_handle=layer(mist,.10)
     applied=None
-    canvas=tk.Canvas(root,bg=BG,highlightthickness=0,bd=0)
-    canvas.pack(fill='both',expand=True)
-    root.geometry('1x1+0+0')
-    root.deiconify()
-    root.update_idletasks()
-    u.GetParent.restype=W.HWND
-    hwnd=W.HWND(u.GetParent(W.HWND(root.winfo_id())))
-    # Layered + transparent routes clicks through. Never activate or appear in Alt-Tab.
-    flags=0x80000|0x20|0x08000000|0x80
-    u.SetWindowLongW(hwnd,-20,u.GetWindowLongW(hwnd,-20)|flags)
-    if not hwnd or u.GetWindowLongW(hwnd,-20)&flags!=flags:
-        root.destroy()
-        raise RuntimeError('Unable to set click-through styles')
-    u.ShowWindow(hwnd,0)
+    fx_rect=None
+    def hide():
+        nonlocal fx_rect
+        u.ShowWindow(hwnd,0)
+        u.ShowWindow(fx_handle,0)
+        fx_rect=None
 
     last=time.monotonic()
     restore_at=0
@@ -276,14 +284,14 @@ def render(messages):
             message=messages.get(timeout=.04)
         except queue.Empty:
             if time.monotonic()-last>1:
-                u.ShowWindow(hwnd,0)
+                hide()
                 previous=None
             continue
         last=time.monotonic()
         if message is None:
             break
         if not message:
-            u.ShowWindow(hwnd,0)
+            hide()
             previous=None
             continue
         rect,corner,data=message
@@ -294,13 +302,13 @@ def render(messages):
         recap=data.get('summary')
         s,x,y,width,height=layout(rect,corner,data['zoom'],recap)
         if s<.4:
-            u.ShowWindow(hwnd,0)
+            hide()
             previous=None
             continue
         left,top=x,y
         fire=data.get('fire') if data['intensity'] else None
         rain=data.get("rain",0) if data["intensity"] else 0
-        if fire or rain:
+        if rain:
             left,top,width,height=l,t,r-l,b-t
         elif recap:
             left,width,height=l,r-l,b-y
@@ -313,12 +321,20 @@ def render(messages):
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s,corner=="center")
-        if fire or rain or recap:
+        if rain or recap:
             canvas.move('all',x-left,y-top)
         if fire:
-            at,net=fire
-            hop_fx.fireworks(canvas,width,height,120*s,net,last-at,data['intensity'],int(at*1000))
-            canvas.tag_lower('sparks')
+            sparks.delete('all')
+            for at,net in fire:
+                hop_fx.fireworks(sparks,r-l,b-t,190*s,net,last-at,data['intensity'],int(at*1000))
+            if fx_rect!=rect:
+                mist.geometry(f'{r-l}x{b-t}')
+                mist.update_idletasks()
+                u.SetWindowPos(fx_handle,hwnd,l,t,r-l,b-t,0x50)
+                fx_rect=rect
+        elif fx_rect is not None:
+            u.ShowWindow(fx_handle,0)
+            fx_rect=None
         if rain:
             hop_fx.rain(canvas,width,height,s,rain,last,data['intensity'])
             canvas.tag_lower('rain')
@@ -357,7 +373,10 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if tracker and tracker.cues:
             for cue in tracker.cues:
                 if cue is not None:
-                    panel.fire=(now,cue[1]) if cue[1]>0 else None
+                    if cue[1]>0:
+                        panel.fire.append((now,cue[1]))
+                    else:
+                        panel.fire.clear()
             if audio:
                 for cue in tracker.cues:
                     audio.play(cue,volume)
@@ -435,7 +454,7 @@ def run():
                 audio.mute()
                 tracker=evolving.Landings()
                 panel.effect=None
-                panel.fire=None
+                panel.fire.clear()
                 panel.keys=()
                 panel.mouse.clear()
                 panel.steering=steering.Steering()

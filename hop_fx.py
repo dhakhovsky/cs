@@ -87,7 +87,7 @@ def paint(canvas,s,delta,age,intensity):
         canvas.create_text(445*s+1,y+1,text=msg,font=font,fill='#050814')
         canvas.create_text(445*s,y,text=msg,font=font,fill=colors[2])
 
-FIRE_TIME=.76
+FIRE_TIME=1.9
 
 def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
     """Staggered, transparent starbursts across the client area."""
@@ -106,8 +106,8 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
         palette=palettes[(j+seed)%3]
         for k in range(10+round(22*power)):
             angle=rng.random()*math.tau
-            distance=short*(.13*intensity+.30*power)*rng.uniform(.46,1.)
-            lifetime=rng.uniform(.68,1.)
+            distance=short*(.30*intensity+.64*power)*rng.uniform(.46,1.)
+            lifetime=rng.uniform(.82,1.)
             if not 0<=u<lifetime:
                 continue
             v=u/lifetime
@@ -115,7 +115,7 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
                 r=distance*(1-(1-t)**3)
                 return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
             head=point(v)
-            tail=point(max(0,v-.08))
+            tail=point(max(0,v-.055))
             # Reject the whole segment if its bounding box touches the safe disc.
             dx=max(0,min(head[0],tail[0])-width/2,width/2-max(head[0],tail[0]))
             dy=max(0,min(head[1],tail[1])-height/2,height/2-max(head[1],tail[1]))
@@ -123,10 +123,10 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
                 continue
             w=max(1,min(6,short/900*(1+3*power)*(1-v)))
             canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
-                               stipple='gray50' if v<.58 else 'gray25',tags='sparks')
+                               stipple='gray75' if v<.22 else 'gray50' if v<.48 else 'gray25' if v<.73 else 'gray12',tags='sparks')
             if k%3==0 and v<.8:
                 a,b=head
-                canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],outline='',tags='sparks')
+                canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],stipple='gray50' if v<.32 else 'gray12',outline='',tags='sparks')
 
 def rain(canvas,width,height,s,streak,now,intensity):
     """Independent vertical streams in an annulus around the aim point."""
@@ -138,13 +138,13 @@ def rain(canvas,width,height,s,streak,now,intensity):
     rng=random.Random(472)
     font=('Consolas',-max(6,round(13*s)),'bold')
     for i in range(count):
-        x=(1 if i%2 else -1)*rng.uniform(25,215)
+        x=(1 if i%2 else -1)*rng.uniform(145,305)
         speed=rng.uniform(83,161)
-        head=(now*speed+rng.uniform(0,540))%540-228
+        head=(now*speed+rng.uniform(0,640))%640-284
         for k,color in enumerate(colors):
             y=head-k*15
             # Leave the instrument dial and lower timing trace unobstructed.
-            if x*x+y*y<137**2 or x*x+y*y>222**2 or (abs(x)<122 and abs(y)>110):
+            if x*x+y*y<244**2 or x*x+y*y>315**2 or (abs(x)<122 and abs(y)>175):
                 continue
             glyph=glyphs[(i*3+k*7+int(now*5))%len(glyphs)]
             canvas.create_text(width/2+x*s,height/2+y*s,text=glyph,font=font,

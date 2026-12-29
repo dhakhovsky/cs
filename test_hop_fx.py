@@ -142,7 +142,7 @@ class Fireworks(unittest.TestCase):
     def test_screen_and_clearance(self):
         canvas=Mock()
         for age in (.04,.16,.35,.58):
-            fx.fireworks(canvas,1920,1080,144,36,age,1,123)
+            fx.fireworks(canvas,1920,1080,228,36,age,1,123)
         calls=canvas.create_line.call_args_list
         self.assertGreater(len(calls),100)
         self.assertTrue(any(c.args[0]<300 for c in calls))
@@ -150,10 +150,10 @@ class Fireworks(unittest.TestCase):
         for c in calls:
             x,y,a,b=c.args
             for f in (0,.5,1):
-                self.assertGreater((x+(a-x)*f-960)**2+(y+(b-y)*f-540)**2,144**2)
+                self.assertGreater((x+(a-x)*f-960)**2+(y+(b-y)*f-540)**2,228**2)
 
     def test_no_burst(self):
-        for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,.8,1)]:
+        for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,1.95,1)]:
             c=Mock()
             fx.fireworks(c,1280,720,120,delta,age,level,3)
             c.create_line.assert_not_called()
@@ -181,4 +181,16 @@ class StreakRain(unittest.TestCase):
         self.assertGreater(c.create_text.call_count,n)
         for call in c.create_text.call_args_list:
             x,y=call.args
-            self.assertGreater((x-960)**2+(y-540)**2,136**2)
+            self.assertGreater((x-960)**2+(y-540)**2,204**2)
+
+class LongFade(unittest.TestCase):
+    def test_overlap_and_decay(self):
+        p=Dashboard()
+        p.report(1,dict(peak_speed=300,last_speed=280,hops=[]))
+        p.fire.extend([(1,20),(1.5,30)])
+        self.assertEqual(len(p.view(2.6)['fire']),2)
+        self.assertEqual(p.view(2.95)['fire'],[(1.5,30)])
+        c=Mock()
+        fx.fireworks(c,1920,1080,228,30,1.6,1,123)
+        self.assertTrue(c.create_line.called)
+        self.assertTrue(all(call.kwargs['stipple']=='gray12' for call in c.create_line.call_args_list))

@@ -224,6 +224,15 @@ class ClearCenter(unittest.TestCase):
                 elif name.startswith('create_'):
                     xs,ys=args[::2],args[1::2]
                     dx=max(0,min(xs)-cx,cx-max(xs))
-                    dy=max(0,min(ys)-250,250-max(ys))
-                    self.assertGreaterEqual(dx*dx+dy*dy,120**2)
+                    dy=max(0,min(ys)-320,320-max(ys))
+                    self.assertGreaterEqual(dx*dx+dy*dy,190**2)
             self.assertEqual(cx,400)
+
+    def test_no_local_paint(self):
+        from unittest.mock import patch
+        data=dict(Dashboard().view(0),effect=(0,40),halo=(0,(1,True,0)))
+        with patch('overlay.hop_fx.paint') as paint, patch('overlay.harmony.halo') as halo:
+            for center in (False,True):
+                draw(Mock(),data,1,center)
+            paint.assert_not_called()
+            halo.assert_not_called()
