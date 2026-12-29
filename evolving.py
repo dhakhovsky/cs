@@ -16,6 +16,7 @@ class Landings:
     def __init__(self):
         self.prev=self.start=None
         self.events=[]
+        self.cues=[]
         self.finished=None
         self.runs=Runs()
     def summary(self,now):
@@ -41,6 +42,7 @@ class Landings:
                 # speed rather than attributing ground losses to the air.
                 end=p if rebound else s
                 self.events.append(round(end.speed-self.start.speed,2))
+                self.cues.append(self.events[-1])
                 self.runs.land(end,self.events[-1],time.monotonic())
             else:
                 self.runs=Runs()
@@ -48,6 +50,7 @@ class Landings:
         elif self.start:
             self.runs.sample(s,p)
         if launch:
+            self.cues.append(None)  # Takeoff, including immediate rebounds
             self.runs.launch(p,s)
             self.start=s
 
@@ -81,12 +84,15 @@ class Synth:
             self.instrument.streak=0
             self.instrument.step=0
         self.instrument.landing(delta)
+        self.instrument.sparkle(False,delta)
         self.target=max(-1.,min(1.,delta/60))
         self.age=0.
 
     def block(self,volume):
         out=array('h')
-        for note in self.instrument.block(BLOCK):
+        space=self.instrument.space
+        ringing=space.remaining>0
+        for left,right in space.render(self.instrument.block(BLOCK)):
             self.age+=1/RATE
             self.tone+=(self.target-self.tone)*.00095
             tone=self.tone
@@ -106,11 +112,18 @@ class Synth:
             voice+=dark*(.46*math.sin(3*p+self.mod)+.48*self.noise)
             voice+=attack*.27*self.noise
             # The evolving undercurrent recedes beneath the played chord.
-            sample=.60*math.tanh(volume*1.95*note+self.level*(.18+.74*dark)*voice)
+            body=self.level*(.18+.74*dark)*voice
+            scale=1.
+            warning=0.
             if self.cut_age<.32:
                 blend=min(1.,self.cut_age/.006,(.32-self.cut_age)/.025)
-                sample=sample*(1-.84*blend)+volume*.58*self.warning()
-            out.append(round(32767*sample))
+                scale-=.90*blend
+                warning=volume*.58*self.warning()
+            for channel in (left,right):
+                sample=.60*math.tanh(volume*1.95*channel+body)
+                out.append(round(32767*(scale*sample+warning)))
+        if ringing and not space.remaining:
+            self.instrument.space=type(space)()
         return out.tobytes()
 
 class Header(C.Structure):
@@ -157,17 +170,18 @@ class Audio:
         import struct
         api=C.WinDLL('winmm')
         handle=C.c_void_p()
-        fmt=C.create_string_buffer(struct.pack('<HHIIHHH',1,1,RATE,RATE*2,2,16,0))
+        fmt=C.create_string_buffer(struct.pack('<HHIIHHH',1,2,RATE,RATE*4,4,16,0))
         def check(code):
             if code:
                 raise OSError('waveOut error '+str(code))
         try:
             check(api.waveOutOpen(C.byref(handle),-1,fmt,0,0,0))
             synth=Synth()
+            spacing=0
             buffers=[]
             for _ in range(3):
-                buf=C.create_string_buffer(BLOCK*2)
-                h=Header(C.addressof(buf),BLOCK*2)
+                buf=C.create_string_buffer(BLOCK*4)
+                h=Header(C.addressof(buf),BLOCK*4)
                 check(api.waveOutPrepareHeader(handle,C.byref(h),C.sizeof(h)))
                 buffers.append((buf,h))
             while self.running:
@@ -182,19 +196,26 @@ class Audio:
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
-                        if self.pending and synth.age>=.13:
-                            synth.change(self.pending.popleft())
+                        spacing=max(0,spacing-1)
+                        if self.pending and not spacing:
+                            cue=self.pending.popleft()
+                            if cue is None:
+                                synth.instrument.sparkle(True)
+                            else:
+                                synth.change(cue)
+                            spacing=3
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.
                     if not self.volume:
-                        synth.instrument.notes.clear()
+                        if synth.instrument.space.remaining:
+                            synth.instrument=Instrument()
                         synth.age=10
                         synth.cut_age=1
                         synth.level=0
-                    if synth.age<1.7 or synth.cut_age<.32 or synth.instrument.notes:
+                    if synth.age<1.7 or synth.cut_age<.32 or synth.instrument.space.remaining:
                         buf.raw=synth.block(self.volume)
                     else:
-                        buf.raw=bytes(BLOCK*2)
+                        buf.raw=bytes(BLOCK*4)
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))
         except OSError as error:

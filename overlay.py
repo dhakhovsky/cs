@@ -173,16 +173,16 @@ def opacity(value,taps):
 def draw(canvas,data,s):
     canvas.delete('all')
     def label(x,y,value,color=TEXT,size=15):
-        style=dict(text=value,font=('Segoe UI',-round(size*s),'bold'))
+        style=dict(text=value,font=('Segoe UI Black' if size>=17 else 'Segoe UI',-round(size*s),'bold'))
         canvas.create_text(x*s+1,y*s+1,fill='#030609',**style)
         canvas.create_text(x*s,y*s,fill=color,**style)
     metrics={name:(value,color) for name,value,color in data['metrics']}
-    def stat(name,x,y,size=17):
+    def stat(name,x,y,size=22):
         if name in metrics:
             value,color=metrics[name]
-            label(x,y,name,TEXT,13)
-            label(x,y+21,value,color,size)
-    stat('Speed',320,10,19)
+            label(x,y,name,TEXT,15)
+            label(x,y+23,value,color,size)
+    stat('Speed',320,10,25)
     stat('Air change',526,247)
     for x,names in [(114,['Air A/D · 2s','Input / ideal','Ground before']),
                     (526,['Chain / best','Session peak'])]:
@@ -207,9 +207,9 @@ def draw(canvas,data,s):
     steering.paint(canvas,label,s,data['steer'],data['keys'])
     w=data['mouse'][2]
     label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
-    label(320,286,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
+    label(320,290,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
     if data.get('opacity_hint'):
-        label(320,304,data['opacity_hint'],TEXT,13)
+        label(320,308,data['opacity_hint'],TEXT,13)
 
 def render(messages):
     import tkinter as tk
@@ -290,9 +290,9 @@ def render(messages):
             base=height-12
             canvas.create_rectangle(cx-320*s,base-66*s,cx+320*s,base,
                                     fill='#071520',outline=GREEN)
-            for key,offset,size,color in [('stats',46,15,GREEN),('cue',20,16,TEXT)]:
+            for key,offset,size,color in [('stats',46,17,GREEN),('cue',20,16,TEXT)]:
                 item=canvas.create_text(cx,base-offset*s,text=recap[key],fill=color,
-                                        font=('Segoe UI',-round(size*s),'bold'))
+                                        font=('Segoe UI Black' if size>=17 else 'Segoe UI',-round(size*s),'bold'))
                 a,_,z,_=canvas.bbox(item)
                 if z-a>620*s:
                     pixels=max(1,int(size*s*620*s/(z-a)))
@@ -317,9 +317,12 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if audio and report:
             for _ in report.get('possible_penalties',[]):
                 audio.cut(volume)
+        if tracker and tracker.cues:
+            if audio:
+                for cue in tracker.cues:
+                    audio.play(cue,volume)
+            tracker.cues.clear()
         if tracker and tracker.events:
-            for delta in tracker.events:
-                audio.play(delta,volume)
             panel.effect=(now,tracker.events[-1])
             tracker.events.clear()
         return .10
@@ -344,9 +347,9 @@ def run():
     if corner not in CORNERS:
         corner=CORNERS[0]
     try:
-        alpha=opacity(float(os.getenv('CS_HUD_ALPHA','.8')),set())
+        alpha=opacity(float(os.getenv('CS_HUD_ALPHA','.60')),set())
     except ValueError:
-        alpha=.8
+        alpha=.60
     try:
         zoom=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
     except ValueError:

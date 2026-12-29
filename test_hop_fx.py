@@ -17,7 +17,7 @@ class Feedback(unittest.TestCase):
             self.assertEqual(phase,a.phase)
             for i in range(20):
                 samples=array('h',a.block(1))
-                self.assertEqual(len(samples),BLOCK)
+                self.assertEqual(len(samples),BLOCK*2)
                 self.assertLess(max(map(abs,samples)),20000)
             self.assertAlmostEqual(a.tone,d/60,places=3)
         for i in range(70):
@@ -32,6 +32,7 @@ class Feedback(unittest.TestCase):
             a.add(State(i*.08,z==0,x,0,z,0,0,0,10,250,10,0))
             a.add(a.prev)
         self.assertEqual(a.events,[30,0])
+        self.assertEqual(a.cues,[None,30,None,0])
 
     def test_screen_edges(self):
         for sign in (-1,1):

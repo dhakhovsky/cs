@@ -39,3 +39,25 @@ class MusicalHud(unittest.TestCase):
         self.assertTrue(4000<peak<32767)
         for _ in range(72):a.block(.75)
         self.assertFalse(any(a.block(.75)))
+
+    def test_glass_and_room(self):
+        a=Synth()
+        a.instrument.sparkle(True)
+        notes=list(a.instrument.notes)[::2]
+        self.assertTrue(notes[0][0]<notes[1][0]<notes[2][0])
+        self.assertTrue(any(a.block(.8)))
+        for _ in range(18):
+            a.block(.8)
+        tail=array('h',a.block(.8))
+        self.assertTrue(any(tail))
+        self.assertNotEqual(tail[::2],tail[1::2])
+        for _ in range(51):
+            a.block(.8)
+        self.assertFalse(any(a.block(.8)))
+
+    def test_swell_and_descent(self):
+        a=Synth()
+        a.change(20)
+        self.assertTrue(a.instrument.space.voices)
+        notes=list(a.instrument.notes)[-7::2][:3]
+        self.assertTrue(notes[0][0]>notes[1][0]>notes[2][0])

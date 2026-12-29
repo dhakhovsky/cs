@@ -1,6 +1,6 @@
 # Game Copilot for FRCS
 
-The Game Copilot shortcut includes the overlay by default. Close any standalone overlay first. Focus windowed or borderless CS to see it. F6 toggles the panel and its sampling, F10 cycles between center (default) and four corners and F9 exits both. Page Up increases HUD opacity and Page Down reduces it in 10-point steps (20–100%). The background stays transparent. Set CS_HUD_ALPHA to a decimal like 0.7 for a startup override (default 0.8). Home enlarges and End shrinks the height-scaled HUD (60–200% zoom, subject to window size). CS_HUD_SCALE sets the starting zoom multiplier. Hotkeys also reach CS. Voice is optional. Set CS_OVERLAY=0 before launch to disable the module. The HUD requires Python with tkinter. For speed data start a fresh gc_ demo after launch.
+The Game Copilot shortcut includes the overlay by default. Close any standalone overlay first. Focus windowed or borderless CS to see it. F6 toggles the panel and its sampling, F10 cycles between center (default) and four corners and F9 exits both. Page Up increases HUD opacity and Page Down reduces it in 10-point steps (20–100%). The background stays transparent. Set CS_HUD_ALPHA to a decimal like 0.7 for a startup override (default 0.6). Home enlarges and End shrinks the height-scaled HUD (60–200% zoom, subject to window size). CS_HUD_SCALE sets the starting zoom multiplier. Hotkeys also reach CS. Voice is optional. Set CS_OVERLAY=0 before launch to disable the module. The HUD requires Python with tkinter. For speed data start a fresh gc_ demo after launch.
 
 Windows 11 x64, Python 3.11+ x64 with py launcher, Windows PowerShell 5.1 and an installed speech voice. No pip dependencies. Use the extracted branch root next to FRCS.exe. The older nested FRCS.zip contains only the capture utility.
 
@@ -126,3 +126,9 @@ Record a fresh gc_ demo for landing harmony. Each detected hop advances an origi
 With a fresh gc_ demo, land at least two jumps with at most 450 ms between landing and the next launch. After 650 ms without another detected launch, a bottom strip appears for seven seconds or until the next detected jump. Demo buffering can delay it. It follows the game even when F10 moves the other readings.
 
 The strip counts flights that gained speed, shows the sampled peak and computes net speed from first launch to final landing including transitions. A/D measures direction agreement over the whole set when at least 12 usable turn samples exist. One practice suggestion prioritizes a possible speed cut, then direction agreement below 85%, then the larger accumulated loss between hops or in flight. These are practice heuristics. Sparse samples can miss ground contact and cannot establish why a loss happened.
+
+### Stereo jump cues
+
+A detected takeoff scatters three rising glass notes. A landing answers with descending chimes, a warm impact and a slow stereo string swell. Speed gain brightens the landing. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
+
+The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, with 60% default opacity. Page Up and Page Down adjust transparency. Home and End change size.
