@@ -247,3 +247,17 @@ class LowSpeedHud(unittest.TestCase):
         self.assertEqual(v['cue'],p.issue)
         self.assertIn(('Air A/D · 2s','100%',AMBER),v['metrics'])
         self.assertIn(('Air change','+5.0 UPS',AMBER),v['metrics'])
+
+class TextRecap(unittest.TestCase):
+    def test_only_two_text_lines(self):
+        from overlay import draw_recap
+        c=Mock()
+        c.bbox.return_value=(20,10,310,40)
+        draw_recap(c,dict(stats="3 hops",cue="Try wider turns"),1920,1080,1)
+        c.create_rectangle.assert_not_called()
+        self.assertEqual([call.kwargs['text'] for call in c.create_text.call_args_list],
+                         ['3 hops','Try wider turns'])
+        p=Dashboard()
+        data=p.view(0)
+        draw(c,data,1,True)
+        self.assertNotIn(data['cue'],[call.kwargs['text'] for call in c.create_text.call_args_list])

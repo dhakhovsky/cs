@@ -237,9 +237,17 @@ def draw(canvas,data,s,center=False):
         label(right,first+2*row+22,'Record a fresh gc_ demo',TEXT,12)
     w=data['mouse'][2]
     label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
-    label(320,290+gap,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
     if data.get('opacity_hint'):
         label(320,308+gap,data['opacity_hint'],TEXT,13)
+
+def draw_recap(canvas,recap,width,height,s):
+    for key,offset,size,color in [('stats',46,17,GREEN),('cue',20,16,TEXT)]:
+        item=canvas.create_text(width/2,height-12-offset*s,text=recap[key],fill=color,
+                                font=('Segoe UI Black' if size>=17 else 'Segoe UI',-round(size*s),'bold'))
+        a,_,z,_=canvas.bbox(item)
+        if z-a>620*s:
+            pixels=max(1,int(size*s*620*s/(z-a)))
+            canvas.itemconfigure(item,font=('Segoe UI',-pixels,'bold'))
 
 def render(messages):
     import tkinter as tk
@@ -344,17 +352,7 @@ def render(messages):
             hop_fx.rain(canvas,width,height,s,rain,last,data['intensity'])
             canvas.tag_lower('rain')
         if recap:
-            cx=width/2
-            base=height-12
-            canvas.create_rectangle(cx-320*s,base-66*s,cx+320*s,base,
-                                    fill='#071520',outline=GREEN)
-            for key,offset,size,color in [('stats',46,17,GREEN),('cue',20,16,TEXT)]:
-                item=canvas.create_text(cx,base-offset*s,text=recap[key],fill=color,
-                                        font=('Segoe UI Black' if size>=17 else 'Segoe UI',-round(size*s),'bold'))
-                a,_,z,_=canvas.bbox(item)
-                if z-a>620*s:
-                    pixels=max(1,int(size*s*620*s/(z-a)))
-                    canvas.itemconfigure(item,font=('Segoe UI',-pixels,'bold'))
+            draw_recap(canvas,recap,width,height,s)
     root.destroy()
 
 def bounds(win):
@@ -423,6 +421,7 @@ def run():
     except ValueError:
         zoom=1
     audio=evolving.Audio()
+    last_recap=None
     tracker=evolving.Landings()
     volume=hop_fx.setting('CS_FX_VOLUME',.75)
     intensity=hop_fx.setting('CS_FX_VISUAL',1.)
@@ -485,7 +484,9 @@ def run():
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
                     if now<fx_hint:
                         hint=f'F2 Sound {volume:.0%}   F3 Visuals {intensity:.0%}'
-                    view=dict(panel.view(now),summary=tracker.summary(now),volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
+                    if active:
+                        last_recap=tracker.summary(now) or last_recap
+                    view=dict(panel.view(now),summary=last_recap,volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
                     messages.put_nowait((bounds(win),corner,view) if active else False)
                     if stream:
                         row=dict(at=now,visible=active)

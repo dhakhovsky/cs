@@ -123,7 +123,7 @@ Record a fresh gc_ demo for landing harmony. Each detected hop advances an origi
 
 ### After a set
 
-With a fresh gc_ demo, land at least two jumps with at most 450 ms between landing and the next launch. After 650 ms without another detected launch, a bottom strip appears for seven seconds or until the next detected jump. Demo buffering can delay it. It follows the game even when F10 moves the other readings.
+With a fresh gc_ demo, land at least two jumps with at most 450 ms between landing and the next launch. After 650 ms without another detected launch, the bottom statistics and tip update as plain text and stay visible until the next completed set. Demo buffering can delay it. It follows the game even when F10 moves the other readings.
 
 The strip counts flights that gained speed, shows the sampled peak and computes net speed from first launch to final landing including transitions. A/D measures direction agreement over the whole set when at least 12 usable turn samples exist. One practice suggestion prioritizes a possible speed cut, then direction agreement below 85%, then the larger accumulated loss between hops or in flight. These are practice heuristics. Sparse samples can miss ground contact and cannot establish why a loss happened.
 
