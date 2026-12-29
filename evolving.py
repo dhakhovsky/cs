@@ -6,6 +6,7 @@ import threading
 import time
 from array import array
 from harmony import Instrument
+from run_summary import Runs
 from collections import deque
 
 RATE=24000
@@ -15,12 +16,21 @@ class Landings:
     def __init__(self):
         self.prev=self.start=None
         self.events=[]
+        self.finished=None
+        self.runs=Runs()
+    def summary(self,now):
+        return (self.finished or self.runs).view(now)
     def add(self,s):
         if s and self.prev and s.t==self.prev.t:
             return
         p,self.prev=self.prev,s
+        if s:
+            self.finished=None
+        elif p and not self.runs.flying:
+            self.finished=self.runs
         if not s or not p or not 0<s.t-p.t<=.1:
             self.start=None
+            self.runs=Runs()
             return
         rebound=not p.ground and p.vz<0 and s.vz>=120
         launch=not s.ground and (rebound or (p.ground and s.vz>0 and
@@ -31,8 +41,14 @@ class Landings:
                 # speed rather than attributing ground losses to the air.
                 end=p if rebound else s
                 self.events.append(round(end.speed-self.start.speed,2))
+                self.runs.land(end,self.events[-1],time.monotonic())
+            else:
+                self.runs=Runs()
             self.start=None
+        elif self.start:
+            self.runs.sample(s,p)
         if launch:
+            self.runs.launch(p,s)
             self.start=s
 
 class Synth:

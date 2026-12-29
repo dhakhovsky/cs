@@ -267,6 +267,14 @@ def render(messages):
             continue
         width,height=round(640*s),round(320*s)
         left,top=position(rect,width,height,corner)
+        recap=data.get('summary')
+        if recap:
+            # Reserve a strip below the HUD even at maximum zoom.
+            s=min(s,(b-t-32)/392)
+            width,height=round(640*s),round(320*s)
+            x,y=position((l,t,r,b-round(72*s)),width,height,corner)
+            left,top=l,y
+            width,height=r-l,b-y
         geometry=(left,top,width,height)
         if previous!=geometry:
             root.geometry(f'{width}x{height}')
@@ -276,6 +284,19 @@ def render(messages):
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s)
+        if recap:
+            canvas.move('all',x-l,0)
+            cx=width/2
+            base=height-12
+            canvas.create_rectangle(cx-320*s,base-66*s,cx+320*s,base,
+                                    fill='#071520',outline=GREEN)
+            for key,offset,size,color in [('stats',46,15,GREEN),('cue',20,16,TEXT)]:
+                item=canvas.create_text(cx,base-offset*s,text=recap[key],fill=color,
+                                        font=('Segoe UI',-round(size*s),'bold'))
+                a,_,z,_=canvas.bbox(item)
+                if z-a>620*s:
+                    pixels=max(1,int(size*s*620*s/(z-a)))
+                    canvas.itemconfigure(item,font=('Segoe UI',-pixels,'bold'))
     root.destroy()
 
 def bounds(win):
@@ -391,7 +412,7 @@ def run():
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
                     if now<fx_hint:
                         hint=f'F2 Sound {volume:.0%}   F3 Visuals {intensity:.0%}'
-                    view=dict(panel.view(now),volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
+                    view=dict(panel.view(now),summary=tracker.summary(now),volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
                     messages.put_nowait((bounds(win),corner,view) if active else False)
                     if stream:
                         row=dict(at=now,visible=active)

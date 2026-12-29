@@ -120,3 +120,9 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 Press A and move left, or D and move right, to play the next note and a matching halo. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
 
 Record a fresh gc_ demo for landing harmony. Each detected hop advances an original D minor 9, B-flat major 7, F add9, C6/9 progression. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a bell. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
+
+### After a set
+
+With a fresh gc_ demo, land at least two jumps with at most 450 ms between landing and the next launch. After 650 ms without another detected launch, a bottom strip appears for seven seconds or until the next detected jump. Demo buffering can delay it. It follows the game even when F10 moves the other readings.
+
+The strip counts flights that gained speed, shows the sampled peak and computes net speed from first launch to final landing including transitions. A/D measures direction agreement over the whole set when at least 12 usable turn samples exist. One practice suggestion prioritizes a possible speed cut, then direction agreement below 85%, then the larger accumulated loss between hops or in flight. These are practice heuristics. Sparse samples can miss ground contact and cannot establish why a loss happened.
