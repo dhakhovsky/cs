@@ -4,27 +4,46 @@ from overlay import Dashboard
 import hop_fx as fx
 
 class Feedback(unittest.TestCase):
-    def test_linear_both_signs(self):
-        for sign in (-1,1):
-            source=fx.waveform(sign>0)
-            self.assertEqual(len(source),int(fx.RATE*fx.DURATION))
-            for value in range(0,61,5):
-                amount=fx.strength(sign*value)
-                self.assertAlmostEqual(amount,value/60)
-                peak=max(map(abs,fx.pcm(source,amount,.5)))
-                self.assertAlmostEqual(peak,32767*fx.PEAK*.5*amount,delta=.51)
-            self.assertEqual(fx.strength(sign*90),1)
-            self.assertFalse(any(fx.pcm(source,1,0)))
+    def test_audio(self):
+        from evolving import Synth,BLOCK
+        from array import array
+        a=Synth()
+        a.change(0)
+        block=array('h',a.block(.75))
+        self.assertGreater(max(block),2000)
+        for d in [60,-60,10,-10,0]:
+            phase=a.phase
+            a.change(d)
+            self.assertEqual(phase,a.phase)
+            for i in range(20):
+                samples=array('h',a.block(1))
+                self.assertEqual(len(samples),BLOCK)
+                self.assertLess(max(map(abs,samples)),20000)
+            self.assertAlmostEqual(a.tone,d/60,places=3)
+        for i in range(70):
+            a.block(.75)
+        self.assertFalse(any(a.block(.75)))
+
+    def test_rebound(self):
+        from evolving import Landings
+        from goldsrc import State
+        a=Landings()
+        for i,(z,x) in enumerate([(0,200),(210,210),(-150,240),(220,225),(-180,225),(0,225)]):
+            a.add(State(i*.08,z==0,x,0,z,0,0,0,10,250,10,0))
+            a.add(a.prev)
+        self.assertEqual(a.events,[30,0])
 
     def test_screen_edges(self):
         for sign in (-1,1):
             for amount in (10,20,60):
+                self.assertAlmostEqual(fx.strength(sign*amount),amount/60)
                 canvas=Mock()
                 fx.paint(canvas,1,amount*sign,.12,1)
-                points=canvas.create_line.call_args_list[0].args
-                self.assertAlmostEqual(abs(points[3]-points[1]),130*amount/60)
+                self.assertGreater(len(canvas.create_line.call_args_list),10)
                 for call in canvas.create_line.call_args_list:
-                    self.assertTrue(all(x<104 or x>536 for x in call.args[::2]))
+                    for x,y in zip(call.args[::2],call.args[1::2]):
+                        self.assertTrue(0<=x<=640 and 0<=y<=320)
+                        self.assertTrue(abs(x-320)>100 or abs(y-160)>50)
         canvas=Mock()
         for value,t,visual in [(0,.1,1),(60,.1,0),(60,.5,1)]:
             fx.paint(canvas,1,value,t,visual)

@@ -8,6 +8,7 @@ import json
 import sys
 import queue
 import hop_fx
+import evolving
 import time
 from game_copilot import Windows, KEYS
 from goldsrc import LiveDemo
@@ -189,7 +190,7 @@ def draw(canvas,data,s):
     label(268,198,direction,TEXT,19)
     label(363,198,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·')
     label(320,278,data['cue'],RED if data['cue'].startswith('Lost speed') else GREEN,16)
-    if data.get('effect'):
+    if data.get('effect') and not data.get('opacity_hint'):
         at,delta=data['effect']
         hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
     if data.get('opacity_hint'):
@@ -220,8 +221,6 @@ def render(messages):
         raise RuntimeError('Unable to set click-through styles')
     u.ShowWindow(hwnd,0)
 
-    audio=hop_fx.Audio()
-    played=None
     last=time.monotonic()
     restore_at=0
     previous=None
@@ -262,11 +261,6 @@ def render(messages):
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s)
-        event=data.get('effect')
-        if event and event!=played:
-            played=event
-            if 0<=time.monotonic()-event[0]<hop_fx.DURATION:
-                audio.play(event[1],data['volume'])
     root.destroy()
 
 def bounds(win):
@@ -277,13 +271,18 @@ def bounds(win):
         return (0,0,0,0)
     return point.x,point.y,point.x+rect.right,point.y+rect.bottom
 
-def refresh_demo(panel,demo,folder,now):
+def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
     try:
         previous=getattr(demo,'parser',None)
-        report=demo.poll(folder)
+        report=demo.poll(folder,on_frame=tracker.add) if tracker else demo.poll(folder)
         if previous is not getattr(demo,'parser',None):
             panel.reset()
         panel.report(now,report)
+        if tracker and tracker.events:
+            for delta in tracker.events:
+                audio.play(delta,volume)
+            panel.effect=(now,tracker.events[-1])
+            tracker.events.clear()
         return .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
@@ -313,7 +312,9 @@ def run():
         zoom=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
     except ValueError:
         zoom=1
-    volume=hop_fx.setting('CS_FX_VOLUME',.5)
+    audio=evolving.Audio()
+    tracker=evolving.Landings()
+    volume=hop_fx.setting('CS_FX_VOLUME',.75)
     intensity=hop_fx.setting('CS_FX_VISUAL',1.)
     fx_hint=hint_until=0
     held=set()
@@ -340,6 +341,8 @@ def run():
             if enabled and (pressed-held)&{113,114}:
                 if 113 in pressed-held:
                     volume=0 if volume>=1 else min(1.,volume+.25)
+                    audio.volume=volume
+                    if not volume: audio.mute()
                 if 114 in pressed-held:
                     intensity=0 if intensity>=1 else min(1.,intensity+.25)
                 fx_hint=now+1.5
@@ -347,6 +350,8 @@ def run():
             active=focused and enabled
             if active!=visible:
                 visible=active
+                audio.mute()
+                tracker=evolving.Landings()
                 panel.effect=None
                 panel.keys=()
                 panel.mouse.clear()
@@ -357,7 +362,7 @@ def run():
             if active:
                 panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
                 if now>=read:
-                    read=now+refresh_demo(panel,demo,win.demo_dir,now)
+                    read=now+refresh_demo(panel,demo,win.demo_dir,now,tracker,audio,volume)
             if now>=refresh:
                 try:
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
@@ -377,10 +382,11 @@ def run():
                         print('HUD:'+json.dumps(row,separators=(',',':')),flush=True)
                 except queue.Full:
                     pass
-                refresh=now+(.05 if active else .15)
+                refresh=now+(.025 if active and view.get('effect') else .05 if active else .15)
             time.sleep(.008 if active else .035)
         raise RuntimeError('Overlay display closed. Check Python tkinter and HUD settings.')
     finally:
+        audio.close()
         try:
             messages.put(None,timeout=.2)
         except queue.Full:

@@ -288,7 +288,7 @@ class LiveDemo:
     def pause(self):
         self.skip=True
         self.resume=time.time()
-    def poll(self,folder,recorder=None):
+    def poll(self,folder,recorder=None,on_frame=None):
         if not folder:
             return
         try:
@@ -302,6 +302,8 @@ class LiveDemo:
             if self.path!=path or stat.st_size<self.parser.pos:
                 self.path=path
                 self.parser=Demo()
+                if on_frame:
+                    on_frame(None)
                 self.analyzer=Analyzer()
                 self.skip=getattr(stat,'st_birthtime',stat.st_ctime)<self.resume
                 print('Physics: following',path.name,flush=True)
@@ -309,6 +311,8 @@ class LiveDemo:
                 for state in self.parser.read(f,25000):
                     if not self.skip:
                         self.analyzer.add(state)
+                        if on_frame:
+                            on_frame(state)
                         if recorder and state is not None:
                             recorder.position(path,state)
             if self.skip:
