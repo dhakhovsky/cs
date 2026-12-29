@@ -119,7 +119,7 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 Press A and move left, or D and move right, to play the next note. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
 
-Record a fresh gc_ demo for landing harmony. Each detected hop advances an original D minor 9, B-flat major 7, F add9, C6/9 progression. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a bell. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
+Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Clean gains introduce stereo electric piano and brushed percussion timed to recent hops. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a bell. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
 
 ### After a set
 
@@ -143,7 +143,7 @@ The first hop uses takeoff to landing. Subsequent hops in the same set compare c
 
 The centered HUD reserves an unmarked circle around the crosshair. At 1080p and default zoom it is about 456 pixels across. Speed and the direction dial sit above it, stats flank it and the mouse timing trace sits below it. The recap leaves these positions fixed. F10 still cycles through the compact corner layouts.
 
-On a positive net hop, one large silver firework expands from the crosshair and dissolves over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. Trails use a separate 10% opacity layer with progressively sparser pixels. Bursts are spaced at least six seconds apart and never overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
+On a positive net hop, one large silver firework expands from the crosshair and dissolves over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. The GPU blends individual particles at up to 10% opacity. The fallback uses a separate 10% opacity layer. Bursts are spaced at least six seconds apart and never overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
 
 Three consecutive net gains start translucent green code rain around the crosshair. Each further gain adds streams up to nine consecutive gains. A flat or losing hop resets the streak. The rain ends when the recap opens. F3 also controls the rain.
 
@@ -154,3 +154,11 @@ Fireworks, gain chords and the rain streak require a positive net hop with at le
 A low-speed or tight-circle landing resets the streak, clears fireworks, keeps the timing sound and preserves loss warnings. The HUD keeps the actual air change and A/D agreement visible in amber where they would otherwise look positive. The recap counts qualifying net gains.
 
 The dial pulses silver for 320 ms on the configured jump input (wheel up, wheel down or a fresh Space press). It works without a demo. It confirms input detection only. A successful takeoff needs separate demo evidence.
+
+### Hardware rendering
+
+The default Windows renderer uses a Direct3D 11 hardware device and compiles hud.hlsl locally. Before displaying the HUD it verifies a transparent background, blended pixels and a text glyph. The console prints “HUD Direct3D 11 hardware ready” after the check. If the graphics process exits, the sampler launches the previous Tk renderer. CS_RENDERER=tk selects it directly.
+
+The renderer animates between telemetry samples. CS_GPU_FPS sets a target from 30 to 144, default 120. The console reports measured overlay FPS every ten seconds of continuous visibility. This measures overlay submissions only. Windows presentation includes a copy back to a layered window. If game performance suffers, try CS_GPU_FPS=60. Use borderless or windowed CS. Exclusive fullscreen remains unsupported.
+
+The GPU draws one burst with 1,536 particles, smooth jump illumination, a short needle trail and two depths of code rain. The renderer is external to CS. No graphics SDK or additional Python package is required.

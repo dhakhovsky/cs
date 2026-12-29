@@ -1,0 +1,288 @@
+"""Hardware D3D11 into a click-through Windows layered popup. No game handles."""
+import ctypes as C
+from ctypes import wintypes as W
+from pathlib import Path
+from functools import lru_cache
+import time
+import os
+import queue
+import multiprocessing as mp
+from gpu_scene import Scene, CELL, GLYPHS
+
+P=C.c_void_p
+I=C.c_int32
+U=C.c_uint32
+F=C.c_float
+ref=C.byref
+def words(*args):
+    return (U*len(args))(*args)
+
+def check(hr):
+    if hr<0:
+        raise OSError(f'DirectX HRESULT 0x{hr&0xffffffff:08x}')
+
+@lru_cache(None)
+def prototype(result,types):
+    return C.WINFUNCTYPE(result,P,*types)
+
+def call(obj,index,result,*args):
+    # COM ABI: all pointer arguments are explicitly pointer-sized.
+    types=tuple(U if isinstance(a,int) else P for a in args)
+    address=C.cast(obj,C.POINTER(C.POINTER(P)))[0][index]
+    return prototype(result,types)(address)(obj,*args)
+
+def create(obj,index,*args):
+    result=P()
+    check(call(obj,index,I,*args,ref(result)))
+    if not result:
+        raise RuntimeError('Missing DirectX object')
+    return result
+
+def release(obj):
+    if obj:
+        call(obj,2,U)
+
+class Bitmap:
+    def __init__(self,g,w,h):
+        self.g=g
+        self.dc=P(g.CreateCompatibleDC(None))
+        self.bits=P()
+        info=words(40,w,-h,0x200001,0,0,0,0,0,0,0)
+        self.bmp=P(g.CreateDIBSection(self.dc,info,0,ref(self.bits),None,0))
+        if not self.bmp or not self.dc:
+            self.close()
+            raise OSError('Cannot allocate HUD bitmap')
+        self.old=P(g.SelectObject(self.dc,self.bmp))
+
+    def close(self):
+        if getattr(self,'old',None):
+            self.g.SelectObject(self.dc,self.old)
+        self.g.DeleteObject(self.bmp)
+        self.g.DeleteDC(self.dc)
+
+def font_atlas(g,device):
+    side=CELL*16
+    bmp=Bitmap(g,side,side)
+    C.memset(bmp.bits,0,side*side*4)
+    font=P(g.CreateFontW(-48,0,0,0,700,0,0,0,1,0,0,4,0,'Segoe UI'))
+    old=P(g.SelectObject(bmp.dc,font))
+    try:
+        widths=[]
+        g.SetTextColor(bmp.dc,0xffffff)
+        g.SetBkMode(bmp.dc,1)
+        for i,ch in enumerate(GLYPHS):
+            size=W.SIZE()
+            if not g.GetTextExtentPoint32W(bmp.dc,ch,1,ref(size)):
+                raise OSError('Font measurement failed')
+            widths.append(size.cx)
+            if not g.TextOutW(bmp.dc,i%16*CELL+(CELL-size.cx)//2,
+                              i//16*CELL+(CELL-size.cy)//2,ch,1):
+                raise OSError('Font rasterization failed')
+        g.GdiFlush()
+        class Data(C.Structure):
+            _fields_=[('ptr',P),('pitch',U),('slice',U)]
+        data=Data(bmp.bits,side*4,0)
+        tex=create(device,5,words(side,side,1,1,87,1,0,1,8,0,0),ref(data))
+        try:
+            return create(device,7,tex,None),widths
+        finally:
+            release(tex)
+    finally:
+        g.SelectObject(bmp.dc,old)
+        g.DeleteObject(font)
+        bmp.close()
+
+def shader(device,index,entry,profile):
+    code=Path(__file__).with_name('hud.hlsl').read_bytes()
+    blob,err=P(),P()
+    compile_shader=C.WinDLL('d3dcompiler_47').D3DCompile
+    try:
+        hr=compile_shader(code,C.c_size_t(len(code)),None,None,None,entry,profile,
+                          0,0,ref(blob),ref(err))
+        if hr<0 and err:
+            raise ValueError(C.string_at(call(err,3,P)).decode(errors='replace'))
+        check(hr)
+        return create(device,index,P(call(blob,3,P)),P(call(blob,4,C.c_size_t)),None)
+    finally:
+        release(blob)
+        release(err)
+
+class Mapped(C.Structure):
+    _fields_=[('data',P),('pitch',U),('depth',U)]
+
+class Renderer:
+    def __init__(self):
+        self.objects=[]
+        self.target=[]
+        self.bitmap=None
+        self.geometry=None
+        self.hwnd=None
+        self.device=P()
+        self.ctx=P()
+
+    def start(self):
+        u=self.u=C.WinDLL('user32')
+        g=self.g=C.WinDLL('gdi32')
+        for fn in (u.CreateWindowExW,g.CreateCompatibleDC,g.CreateDIBSection,
+                   g.SelectObject,g.CreateFontW):
+            fn.restype=P
+        self.hwnd=P(u.CreateWindowExW(0x080800a0,'STATIC','Game Copilot DX11',
+                                     0x80000000,0,0,1,1,None,None,None,None))
+        if not self.hwnd:
+            raise OSError('HUD popup unavailable')
+        check(C.WinDLL('d3d11').D3D11CreateDevice(None,1,None,32,words(0xb000),1,
+                                                7,ref(self.device),None,ref(self.ctx)))
+        d,c=self.device,self.ctx
+        def keep(obj):
+            self.objects.append(obj)
+            return obj
+        vs=keep(shader(d,12,b'VSMain',b'vs_5_0'))
+        ps=keep(shader(d,15,b'PSMain',b'ps_5_0'))
+        srv,widths=font_atlas(g,d)
+        keep(srv)
+        self.scene=Scene(widths)
+        self.buffer=keep(create(d,3,words(16+1024*48,2,4,0x10000,0,0),None))
+        # Premultiplied ONE / INV_SRC_ALPHA for both color and alpha.
+        blend=keep(create(d,20,words(0,0,*([1,2,6,1,2,6,1,15]*8))))
+        sampler=keep(create(d,23,words(0x15,3,3,3,0,1,1,0,0,0,0,0,0)))
+        call(c,11,None,vs,None,0)
+        call(c,9,None,ps,None,0)
+        call(c,7,None,0,1,ref(self.buffer))
+        call(c,8,None,0,1,ref(srv))
+        call(c,10,None,0,1,ref(sampler))
+        call(c,24,None,5)
+        call(c,35,None,blend,None,0xffffffff)
+
+    def discard(self):
+        if self.bitmap:
+            self.bitmap.close()
+            self.bitmap=None
+        while self.target:
+            release(self.target.pop())
+
+    def resize(self,rect):
+        l,t,r,b=rect
+        w,h=r-l,b-t
+        if self.geometry!=(w,h):
+            self.discard()
+            self.bitmap=Bitmap(self.g,w,h)
+            self.color=create(self.device,5,words(w,h,1,1,87,1,0,0,32,0,0),None)
+            self.target.append(self.color)
+            self.view=create(self.device,9,self.color,None)
+            self.target.append(self.view)
+            self.staging=create(self.device,5,words(w,h,1,1,87,1,0,3,0,0x20000,0),None)
+            self.target.append(self.staging)
+            call(self.ctx,44,None,1,(F*6)(0,0,w,h,0,1))
+            self.geometry=w,h
+        return w,h
+
+    def probe(self):
+        # Draw before showing the window. Check for a transparent background,
+        # a real glyph and correctly premultiplied half-alpha white.
+        s=self.scene
+        s.sprite(16,16,24,24,'#ffffff',.5,1)
+        s.text(48,16,'H','#ffffff',22)
+        self.present((0,0,64,32),dict(fire=[],intensity=0),0,show=False)
+        pixels=C.string_at(self.bitmap.bits,64*32*4)
+        index=(16*64+16)*4
+        if (any(pixels[:4]) or not all(105<=v<=130 for v in pixels[index:index+4])
+                or not any(max(pixels[(i*64+32)*4+3:(i+1)*256:4])>96 for i in range(32))):
+            raise RuntimeError('GPU transparency or glyph check failed')
+        s.items.clear()
+
+    def present(self,rect,data,now,show=True):
+        w,h=self.resize(rect)
+        c=self.ctx
+        call(c,33,None,1,ref(self.view),None)
+        call(c,50,None,self.view,(F*4)())
+        m=Mapped()
+        for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
+            check(call(c,14,I,self.buffer,0,4,0,ref(m)))
+            try:
+                C.memmove(m.data,buf.buffer_info()[0],len(buf)*4)
+            finally:
+                call(c,15,None,self.buffer,0)
+            call(c,21,None,4,count,0,0)
+        call(c,33,None,0,None,None)
+        call(c,47,None,self.staging,self.color)
+        check(call(c,14,I,self.staging,0,1,0,ref(m)))
+        try:
+            dst=self.bitmap.bits.value
+            if m.pitch==w*4:
+                C.memmove(dst,m.data,h*m.pitch)
+            else:
+                for row in range(h):
+                    C.memmove(dst+row*w*4,m.data+row*m.pitch,w*4)
+        finally:
+            call(c,15,None,self.staging,0)
+        if not show:
+            return
+        blend=(C.c_ubyte*4)(0,0,255,1)
+        if not self.u.UpdateLayeredWindow(self.hwnd,None,ref(W.POINT(*rect[:2])),
+                    ref(W.SIZE(w,h)),self.bitmap.dc,ref(W.POINT()),0,ref(blend),2):
+            raise OSError('Layered window presentation failed')
+
+    def close(self):
+        if self.hwnd:
+            self.u.DestroyWindow(self.hwnd)
+        self.discard()
+        for obj in reversed(self.objects):
+            release(obj)
+        release(self.ctx)
+        release(self.device)
+
+def render(messages,layout,draw):
+    gpu=Renderer()
+    try:
+        gpu.start()
+        gpu.probe()
+        fps=max(30,min(144,int(os.getenv('CS_GPU_FPS','120'))))
+        print(f'HUD Direct3D 11 hardware ready, target {fps} FPS',flush=True)
+        visible=False
+        message=False
+        msg=W.MSG()
+        received=deadline=0
+        frames=0
+        started=time.monotonic()
+        while mp.parent_process().is_alive():
+            while gpu.u.PeekMessageW(ref(msg),None,0,0,1):
+                gpu.u.TranslateMessage(ref(msg))
+                gpu.u.DispatchMessageW(ref(msg))
+            try:
+                message=messages.get(timeout=0 if visible else .035)
+                received=time.monotonic()
+                while message is not None:
+                    message=messages.get_nowait()
+            except queue.Empty:
+                pass
+            if message is None:
+                break
+            now=time.monotonic()
+            if not message or now-received>.5:
+                if visible:
+                    gpu.u.ShowWindow(gpu.hwnd,0)
+                    gpu.scene.trail.clear()
+                visible=False
+                continue
+            rect,corner,data=message
+            l,t,r,b=rect
+            if r-l<320 or b-t<240:
+                gpu.u.ShowWindow(gpu.hwnd,0)
+                visible=False
+                continue
+            gpu.scene.frame(rect,corner,data,now,now-received,layout,draw)
+            gpu.present(rect,data,now)
+            if not visible:
+                gpu.u.SetWindowPos(gpu.hwnd,P(-1),0,0,0,0,0x53)
+                visible=True
+                started=now
+                frames=0
+            frames+=1
+            if now-started>=10:
+                print(f'HUD DX11 overlay {frames/(now-started):.1f} FPS',flush=True)
+                frames=0
+                started=now
+            deadline=max(now,deadline)+1/fps
+            time.sleep(max(0,deadline-time.monotonic()))
+    finally:
+        gpu.close()

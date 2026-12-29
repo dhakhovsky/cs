@@ -275,6 +275,11 @@ def draw_recap(canvas,recap,width,height,s):
             canvas.itemconfigure(item,font=('Segoe UI',-pixels,'bold'))
 
 def render(messages):
+    dpi()
+    import dx11
+    dx11.render(messages,layout,draw)
+
+def render_tk(messages):
     import tkinter as tk
     u=dpi()
     root=tk.Tk()
@@ -424,7 +429,8 @@ def run():
     demo=LiveDemo()
     panel=Dashboard()
     messages=mp.Queue(2)
-    child=mp.Process(target=render,args=(messages,),daemon=True)
+    gpu=os.getenv('CS_RENDERER','dx11').lower()!='tk'
+    child=mp.Process(target=render if gpu else render_tk,args=(messages,),daemon=True)
     child.start()
     stream='--hud-stream' in sys.argv
     enabled=True
@@ -450,7 +456,17 @@ def run():
     refresh=read=0
     print('Overlay ready | F2 sound | F3 effects | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
-        while child.is_alive():
+        while True:
+            if not child.is_alive():
+                if not gpu:
+                    raise RuntimeError('HUD fallback closed. Check Python tkinter.')
+                print('Direct3D unavailable. Switching to Tk HUD.',flush=True)
+                gpu=False
+                messages.cancel_join_thread()
+                messages.close()
+                messages=mp.Queue(2)
+                child=mp.Process(target=render_tk,args=(messages,),daemon=True)
+                child.start()
             now=time.monotonic()
             focused=win.focused()
             pressed={key for key in (33,34,35,36,113,114,117,120,121) if focused and win.down(key)}
@@ -524,7 +540,6 @@ def run():
                     pass
                 refresh=now+(.02 if active else .15)
             time.sleep(.008 if active else .035)
-        raise RuntimeError('Overlay display closed. Check Python tkinter and HUD settings.')
     finally:
         audio.close()
         try:

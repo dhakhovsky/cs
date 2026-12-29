@@ -1,0 +1,50 @@
+import os
+import unittest
+import math
+import time
+from gpu_scene import Scene,GLYPHS
+from overlay import Dashboard,draw,layout,CORNERS
+from score import Ensemble,chord
+
+class Graphics(unittest.TestCase):
+    def test_batches(self):
+        hud=Dashboard()
+        hud.jump='up'
+        hud.inputs(1,['A'],-32,4,1)
+        hud.burst(1,20)
+        data=dict(hud.view(1.1),alpha=.6,intensity=1,rain=6,zoom=1,
+                  summary=dict(stats='3 hops',cue='Build speed.'))
+        scene=Scene([28]*len(GLYPHS))
+        for corner in CORNERS:
+            scene.frame((-1920,0,0,1080),corner,data,1.1,0,layout,draw)
+            batches=list(scene.batches(1920,1080,data['fire'],1.1,1))
+            self.assertEqual(sum(n for buf,n in batches[:2]),1536)
+            for buf,count in batches:
+                self.assertLessEqual(count,1024)
+                self.assertEqual(4*len(buf),16+48*count)
+                self.assertTrue(all(math.isfinite(v) for v in buf))
+            self.assertTrue({0,1,2,3}.issubset({v[8] for v in scene.items}))
+            self.assertTrue(all(v[8]!=4 for v in scene.items))
+            self.assertEqual(sum(n for _,n in scene.batches(1920,1080,data['fire'],1.1,0)),len(scene.items))
+
+    def test_arrangement(self):
+        self.assertEqual(chord(0),chord(1))
+        self.assertEqual(len({chord(i) for i in range(16)}),8)
+        band=Ensemble()
+        band.landing(0,25,4,.43)
+        self.assertLess(band.beat,.54)
+        self.assertEqual(len(band.voices),7)
+        left,right=[0.]*30000,[0.]*30000
+        band.mix(left,right)
+        self.assertNotEqual(left,right)
+        self.assertEqual(len(band.voices),0)
+
+    @unittest.skipUnless(os.name=='nt','Windows D3D11 hardware required')
+    def test_device(self):
+        from dx11 import Renderer
+        gpu=Renderer()
+        try:
+            gpu.start()
+            gpu.probe()
+        finally:
+            gpu.close()

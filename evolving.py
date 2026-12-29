@@ -109,7 +109,7 @@ class Synth:
             self.losses=0
         self.losses=self.losses+1 if net<0 else 0
         self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
-        self.instrument.landing(net)
+        self.instrument.landing(net,self.age)
         # Glass follows flight. Strings and the descending reed follow net.
         self.instrument.sparkle(False,delta)
         self.target=max(-1.,min(1.,delta/60))
@@ -200,6 +200,13 @@ class Audio:
 
     def stream(self):
         import struct
+        from score import warm
+        from harmony import warm_notes
+        warm()
+        warm_notes()
+        self.pending.clear()
+        self.gestures.clear()
+        self.alerts.clear()
         api=C.WinDLL('winmm')
         handle=C.c_void_p()
         fmt=C.create_string_buffer(struct.pack('<HHIIHHH',1,2,RATE,RATE*4,4,16,0))

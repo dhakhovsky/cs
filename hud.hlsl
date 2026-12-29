@@ -1,0 +1,68 @@
+// Premultiplied sprites. All distances are in physical screen pixels.
+struct Sprite { float4 box; float4 tint; float4 param; };
+cbuffer Scene : register(b0) { float4 frame; Sprite sprites[1024]; };
+Texture2D atlas : register(t0);
+SamplerState linearClamp : register(s0);
+struct Vertex {
+    float4 pos : SV_POSITION;
+    float2 uv : TEXCOORD0;
+    nointerpolation float4 tint : COLOR0;
+    nointerpolation float4 param : TEXCOORD1;
+    nointerpolation float2 size : TEXCOORD2;
+};
+float hash(float n) { return frac(sin(n)*43758.5453); }
+Vertex VSMain(uint id : SV_VertexID, uint instance : SV_InstanceID) {
+    Vertex o;
+    float2 uv=float2(id&1,id>>1);
+    Sprite s=sprites[instance];
+    float2 center=s.box.xy, size=s.box.zw;
+    float angle=s.param.y;
+    if(s.param.x==4) {
+        // 1536 independent streaks from one center. No CPU particle updates.
+        float seed=instance+frame.w;
+        float t=saturate(frame.z/(.78+.22*hash(seed+9)));
+        angle=6.2831853*hash(seed);
+        float d=lerp(.32,1.,hash(seed+4))*s.box.z;
+        float r=d*smoothstep(0.,1.,t);
+        float speed=d*6*t*(1-t);
+        center+=r*float2(cos(angle),sin(angle))+float2(0,frame.y*.14*t*t);
+        float twinkle=pow(saturate(sin(angle+frame.z*(30+29*hash(seed+2)))),5.);
+        float depth=hash(seed+6);
+        size=float2(12+speed*.039,6+depth*9+twinkle*13)*s.box.w;
+        s.tint.a*=smoothstep(0.,.13,t)*(1-smoothstep(.38,1.,t))*(.15+.45*depth+.4*twinkle);
+        s.param.z=twinkle;
+    }
+    float2 p=(uv-.5)*size;
+    p=float2(p.x*cos(angle)-p.y*sin(angle),p.x*sin(angle)+p.y*cos(angle));
+    o.pos=float4((center+p)/frame.xy*float2(2,-2)+float2(-1,1),0,1);
+    o.uv=uv; o.size=size; o.tint=s.tint; o.param=s.param;
+    return o;
+}
+float4 PSMain(Vertex i) : SV_TARGET {
+    float kind=i.param.x;
+    float2 p=(i.uv-.5)*i.size;
+    float2 q=i.uv*2-1;
+    float a=1;
+    if(kind==0) {
+        float radius=i.param.z;
+        p.x=max(0,abs(p.x)-i.param.w);
+        float d=length(p)-radius;
+        a=saturate(.5-d)+.18*exp2(-abs(d)*.75)*saturate(d);
+    } else if(kind==1) {
+        float r=length(q);
+        a=exp2(-5*r*r)*(1-smoothstep(.72,1.,r));
+    } else if(kind==2) {
+        float k=i.param.z;
+        float2 uv=(float2(fmod(k,16.),floor(k/16.))+i.uv)/16.;
+        a=atlas.SampleLevel(linearClamp,uv,0).r;
+    } else if(kind==3) {
+        float r=length(q);
+        a=(exp2(-4*r*r)+.34*exp2(-120*pow(abs(r-i.param.z),2.)))*(1-smoothstep(.85,1.,r));
+    } else if(kind==4) {
+        float core=exp2(-55*q.y*q.y-3*q.x*q.x);
+        float star=exp2(-.35*p.x*p.x-5*q.y*q.y);
+        a=core+.36*exp2(-4*dot(q,q))+i.param.z*star;
+    }
+    float alpha=saturate(a)*i.tint.a;
+    return float4(i.tint.rgb*alpha,alpha);
+}
