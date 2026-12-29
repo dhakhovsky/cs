@@ -36,6 +36,7 @@ class Dashboard:
 
     def reset(self):
         self.effect=None
+        self.cap=None
         self.completed=None
         self.saved_score=None
         self.last_progress=0
@@ -60,6 +61,8 @@ class Dashboard:
         self.saved_score=r.get('air_match',r.get('last_air_match',self.saved_score))
         if r.get('eligible_turns'):
             self.last_progress=r['eligible_turns']
+        if r.get('possible_penalties'):
+            self.cap=(t,r['possible_penalties'][-1])
         self.latest=r
         self.updated=t
         self.best=max(self.best,r['peak_speed'])
@@ -137,6 +140,9 @@ class Dashboard:
             add('Session peak',f'{self.best:.1f} UPS',GREEN)
         if retained:
             cue='Last demo readings · waiting for new data'
+        if live and self.cap and t-self.cap[0]<1.2:
+            hit=self.cap[1]
+            cue=f"Possible speed cap  {hit['before']:.0f} → {hit['after']:.0f} UPS"
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
@@ -189,7 +195,7 @@ def draw(canvas,data,s):
     direction=('←' if x<0 else '→' if x>0 else '·')+(' ↑' if y<0 else ' ↓' if y>0 else '')
     label(268,198,direction,TEXT,19)
     label(363,198,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·')
-    label(320,278,data['cue'],RED if data['cue'].startswith('Lost speed') else GREEN,16)
+    label(320,278,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,16)
     if data.get('effect') and not data.get('opacity_hint'):
         at,delta=data['effect']
         hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
@@ -278,6 +284,9 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if previous is not getattr(demo,'parser',None):
             panel.reset()
         panel.report(now,report)
+        if audio and report:
+            for _ in report.get('possible_penalties',[]):
+                audio.cut(volume)
         if tracker and tracker.events:
             for delta in tracker.events:
                 audio.play(delta,volume)

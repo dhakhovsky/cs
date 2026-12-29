@@ -124,15 +124,21 @@ def penalty_check(before,after):
         return None
     limit=1.2*maximum
     target=.8*limit
-    if not (before.ground and not after.ground and after.vz>0 and
-            (before.buttons|after.buttons)&2 and 0<after.t-before.t<=.025001):
+    gap=after.t-before.t
+    if after.ground or after.vz<=0 or not 0<gap<=.055:
         return None
-    # Adjacent demo samples are not the exact internal 3-D velocity.
-    if before.speed<=limit or abs(before.vz)>10 or abs(after.speed-target)>5:
+    ground=before.ground and abs(before.vz)<=10
+    pressed=bool((before.buttons|after.buttons)&2)
+    # Sparse POV samples may skip the ground frame or the jump bit.
+    # Require a clear upward impulse for inferred launches.
+    rebound=not before.ground and before.vz<=-120 and after.vz>=150
+    if not (rebound or (ground and (pressed or (gap>.025001 and after.vz>=150)))):
+        return None
+    if before.speed<=limit or abs(after.speed-target)>5:
         return None
     if before.vx*after.vx+before.vy*after.vy < .98*before.speed*after.speed:
         return None
-    return dict(demo_ms=round(after.t*1000),before=round(before.speed,2),
+    return dict(estimated_rebound=rebound,gap_ms=round(gap*1000),demo_ms=round(after.t*1000),before=round(before.speed,2),
                 after=round(after.speed,2),loss=round(before.speed-after.speed,2),
                 assumed_limit=round(limit,2),expected_after=round(target,2))
 
@@ -183,10 +189,10 @@ class Analyzer:
         if p is None or not 0<s.t-p.t<=.1:
             self.landed=self.takeoff=None
             return
+        candidate=penalty_check(p,s)
+        if candidate:
+            self.penalties.append(candidate)
         if p.ground and not s.ground:
-            candidate=penalty_check(p,s)
-            if candidate:
-                self.penalties.append(candidate)
             if s.vz>0 and not (s.buttons|p.buttons)&2:
                 self.possible+=1
             if s.vz>0 and (s.buttons|p.buttons)&2:

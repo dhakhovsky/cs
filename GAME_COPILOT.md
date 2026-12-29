@@ -89,7 +89,7 @@ Review files before sharing. Session files are plain text and remain on this PC 
 
 ### Possible jump speed penalties
 
-Game Copilot checks the last ground sample and first upward airborne sample with a jump command. With the assumed player maximum of 250 UPS, it looks for speed above 300 followed by roughly 240 UPS. A high airborne peak alone does not trigger the check. It uses a 25 ms sample gap limit, 5 UPS target tolerance, a nearly horizontal ground sample and similar travel directions. This is a conservative pattern match. Demo horizontal velocity cannot confirm the engine's exact 3D check. Different weapons, plugins, collisions and missing samples can change the result. Set CS_PLAYER_MAXSPEED to the applicable movement maximum before launching, or 0 to disable. The default is a practice assumption.
+Game Copilot checks the last ground sample and first upward airborne sample with a jump command. With the assumed player maximum of 250 UPS, it looks for speed above 300 followed by roughly 240 UPS. A high airborne peak alone does not trigger the check. It uses a 55 ms sample gap limit, 5 UPS target tolerance, a nearly horizontal ground sample and similar travel directions. This is a conservative pattern match. Demo horizontal velocity cannot confirm the engine's exact 3D check. Different weapons, plugins, collisions and missing samples can change the result. Set CS_PLAYER_MAXSPEED to the applicable movement maximum before launching, or 0 to disable. The default is a practice assumption.
 
 The voice session remembers the last possible cap and count. Ask “Why did my speed drop?” Local cues and session notes report the sampled speeds. After stop and F9, each successfully linked demo also has a .review.txt with possible penalties and conversation in approximate demo time order. The linked JSONL includes possible_jump_cap events and game coordinates. Offline analysis covers the whole demo, including periods outside active monitoring. No files are sent to this chat automatically.
 
@@ -100,3 +100,9 @@ The overlay synthesizes a continuous tone during a chain. Each detected landing 
 Pitch offset and animation reach follow signed air speed change up to 60 UPS in either direction. A gain throws teal sparks upward. A loss fractures red rings and sends shards downward. The crosshair remains clear. Relative speed changes are not technique grades.
 
 Effects use the fresh demo stream, including estimated rebounds when the recorded frames skip ground contact or a jump button. At a rebound, speed is sampled from the last descending frame. This is more permissive than confirmed hop stats. Missed frames, falls, ramps and server movement plugins can affect detection. Buffered landings play in order with at least 130 ms between changes. Visuals show the latest result. F6 or leaving CS mutes the stream and clears pending changes. Audio uses Windows waveOut and does not need voice or an API key.
+
+### Speed cut alert
+
+A descending double buzz briefly lowers the evolving hop sound. The HUD shows Possible speed cap and measured before/after UPS for 1.2 seconds. F2 controls both sounds. Requires fresh demo telemetry. The alert is independent of normal hop scoring.
+
+At default settings the detector requires speed over 300 UPS followed by 235–245 UPS at a launch, within 55 ms and with nearly unchanged direction. On sparse demos a strong upward impulse can substitute for a missing jump bit. A change from fast descent to strong upward velocity may substitute for an omitted ground frame. These are estimates. Crossing 300 in the air alone never triggers it. Different weapon limits, server settings and collisions may cause misses or false positives.

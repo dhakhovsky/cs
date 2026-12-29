@@ -40,6 +40,23 @@ class Synth:
         self.random=random.Random(23)
         self.age=10.
         self.target=0.
+        self.cut_age=1.
+
+    def cut(self):
+        self.cut_age=0.
+
+    def warning(self):
+        # Two short falling buzzer pulses with a gap. Duck the ongoing sweep.
+        t=self.cut_age
+        self.cut_age+=1/RATE
+        if t>=.32:
+            return 0.
+        second=t>=.15
+        t=t-.15 if second else t
+        length=.17 if second else .105
+        env=max(0.,min(1.,t/.006,(length-t)/.032))
+        phase=math.tau*((510 if second else 880)*t-790*t*t)
+        return env*math.tanh(2.2*math.sin(phase)+.45*math.sin(phase*3))
 
     def change(self,delta):
         self.target=max(-1.,min(1.,delta/60))
@@ -66,7 +83,11 @@ class Synth:
             voice+=bright*(.42*math.sin(2*p)+.21*math.sin(4*p))
             voice+=dark*(.46*math.sin(3*p+self.mod)+.48*self.noise)
             voice+=attack*.27*self.noise
-            out.append(round(32767*self.level*math.tanh(voice)))
+            sample=self.level*math.tanh(voice)
+            if self.cut_age<.32:
+                blend=min(1.,self.cut_age/.006,(.32-self.cut_age)/.025)
+                sample=sample*(1-.84*blend)+volume*.58*self.warning()
+            out.append(round(32767*sample))
         return out.tobytes()
 
 class Header(C.Structure):
@@ -77,6 +98,7 @@ class Header(C.Structure):
 class Audio:
     def __init__(self):
         self.pending=deque()
+        self.alerts=deque()
         self.volume=0.
         self.running=True
         self.thread=threading.Thread(target=self.stream,daemon=True)
@@ -87,9 +109,15 @@ class Audio:
         if volume and self.running:
             self.pending.append(delta)
 
+    def cut(self,volume):
+        self.volume=volume
+        if volume and self.running:
+            self.alerts.append(True)
+
     def mute(self):
         self.volume=0
         self.pending.clear()
+        self.alerts.clear()
 
     def close(self):
         self.running=False
@@ -118,11 +146,19 @@ class Audio:
                         break
                     while h.flags&16 and self.running:
                         time.sleep(.002)
-                    if self.pending and synth.age>=.13:
-                        synth.change(self.pending.popleft())
+                    try:
+                        if self.alerts and synth.cut_age>=.38:
+                            self.alerts.popleft()
+                            synth.cut()
+                        if self.pending and synth.age>=.13:
+                            synth.change(self.pending.popleft())
+                    except IndexError:
+                        pass  # The HUD muted and cleared queues between checks.
                     if not self.volume:
                         synth.age=10
-                    buf.raw=synth.block(self.volume) if synth.age<1.2 else bytes(BLOCK*2)
+                        synth.cut_age=1
+                        synth.level=0
+                    buf.raw=synth.block(self.volume) if synth.age<1.2 or synth.cut_age<.32 else bytes(BLOCK*2)
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))
         except OSError as error:

@@ -63,3 +63,35 @@ class Feedback(unittest.TestCase):
         report(3,10)
         p.reset()
         self.assertIsNone(p.view(3)['effect'])
+
+class CapWarning(unittest.TestCase):
+    def test_double_buzz(self):
+        from evolving import Synth
+        from array import array
+        a=Synth()
+        a.cut()
+        peaks=[max(map(abs,array('h',a.block(1)))) for _ in range(20)]
+        self.assertGreater(peaks[1],15000)
+        self.assertEqual(peaks[6],0)
+        self.assertGreater(peaks[10],15000)
+        self.assertEqual(max(peaks[17:]),0)
+        a.cut()
+        self.assertFalse(any(a.block(0)))
+
+    def test_sparse_launch_and_repeat(self):
+        from goldsrc import State,Analyzer
+        from overlay import refresh_demo
+        from types import SimpleNamespace
+        a=Analyzer()
+        for i,(speed,vz) in enumerate([(315,-210),(242,220),(320,170),(241,150)]):
+            a.add(State(i*.04,False,speed,0,vz,0,0,0,10,320,10,0))
+        r=a.report()
+        self.assertEqual(len(r['possible_penalties']),1)
+        audio=Mock()
+        panel=Dashboard()
+        demo=SimpleNamespace(poll=Mock(side_effect=[r,None]))
+        refresh_demo(panel,demo,None,1,audio=audio,volume=.5)
+        refresh_demo(panel,demo,None,1.1,audio=audio,volume=.5)
+        audio.cut.assert_called_once_with(.5)
+        self.assertIn('Possible speed cap',panel.view(1.1)['cue'])
+        self.assertNotIn('Possible speed cap',panel.view(2.4)['cue'])
