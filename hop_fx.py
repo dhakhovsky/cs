@@ -93,6 +93,11 @@ def bloom(t):
     # Ease into motion, then coast through the fading tail.
     return t*t*(3-2*t)
 
+def glint(age,v,angle,lifetime):
+    # Per-particle phase and tempo keep neighboring stars out of sync.
+    phase=angle+math.tau*age*(1.1+3*(lifetime-.78))
+    return max(0.,math.sin(phase))**3 * min(1.,v*10,(1-v)*3)
+
 def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
     """Staggered, transparent starbursts across the client area."""
     if not 0<=age<FIRE_TIME or not intensity or delta<=0:
@@ -126,9 +131,17 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
             w=max(1,min(6,short/900*(1+3*power)*(1-v)))
             canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
                                stipple='gray75' if v<.16 else 'gray50' if v<.37 else 'gray25' if v<.62 else 'gray12',tags='sparks')
-            if k%3==0 and v<.8:
+            pulse=glint(age-delay,v,angle,lifetime)
+            if pulse>.12:
                 a,b=head
-                canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],stipple='gray50' if v<.32 else 'gray12',outline='',tags='sparks')
+                radius=min(7.,short/1080*(4+3*power))*pulse
+                core=max(.65,radius*.24)
+                canvas.create_oval(a-core,b-core,a+core,b+core,fill=palette[2],outline='',tags='sparks')
+                if radius>2:
+                    canvas.create_polygon(a,b-radius,a+core,b-core,a+radius*.8,b,
+                                          a+core,b+core,a,b+radius,a-core,b+core,
+                                          a-radius*.8,b,a-core,b-core,
+                                          fill='#ffffff',outline='',tags='sparks')
 
 def rain(canvas,width,height,s,streak,now,intensity):
     """Independent vertical streams in an annulus around the aim point."""

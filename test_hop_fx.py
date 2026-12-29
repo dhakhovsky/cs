@@ -205,3 +205,16 @@ class LongFade(unittest.TestCase):
             color=kw['fill']
             self.assertEqual(color[1:3],color[3:5])
             self.assertEqual(color[3:5],color[5:])
+
+    def test_staggered_twinkles(self):
+        pulses=[fx.glint(i/60,.4,1,.9) for i in range(60)]
+        self.assertGreater(max(pulses),.98)
+        self.assertEqual(min(pulses),0)
+        self.assertEqual(fx.glint(0,.4,4,.9),0)
+        self.assertEqual(fx.glint(0,1,1,.9),0)
+        c=Mock()
+        fx.fireworks(c,1920,1080,228,36,1.3,1,123)
+        self.assertTrue(c.create_polygon.called)
+        for call in c.create_polygon.call_args_list:
+            for x,y in zip(call.args[::2],call.args[1::2]):
+                self.assertGreater((x-960)**2+(y-540)**2,228**2)
