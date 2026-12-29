@@ -97,7 +97,7 @@ The voice session remembers the last possible cap and count. Ask “Why did my s
 
 The overlay synthesizes a continuous tone during a chain. Each detected landing updates the tone without resetting oscillator phase. Horizontal speed gains raise and brighten it, losses bend it downward into a growl, and a flat jump still has an audible pulse. After a pause the tone fades away. F2 cycles sound level (default 75 percent), F3 cycles visuals (default 100 percent). Both include off. Persistent settings are CS_FX_VOLUME and CS_FX_VISUAL from 0 to 1. These keys still reach the game.
 
-Pitch offset and animation reach follow signed air speed change up to 60 UPS in either direction. A gain throws teal sparks upward. A loss fractures red rings and sends shards downward. The crosshair remains clear. Relative speed changes are not technique grades.
+Chord intensity and animation reach respond to speed changes up to 60 UPS in either direction. A gain throws teal sparks upward. A loss fractures red rings and sends shards downward. The crosshair remains clear. Relative speed changes are not technique grades.
 
 Effects use the fresh demo stream, including estimated rebounds when the recorded frames skip ground contact or a jump button. At a rebound, speed is sampled from the last descending frame. This is more permissive than confirmed hop stats. Missed frames, falls, ramps and server movement plugins can affect detection. Buffered landings play in order with at least 130 ms between changes. Visuals show the latest result. F6 or leaving CS mutes the stream and clears pending changes. Audio uses Windows waveOut and does not need voice or an API key.
 
@@ -114,3 +114,9 @@ The arrow above the crosshair follows raw mouse motion. A and D sit to either si
 Green MATCH means A with left or D with right. Red OPPOSITE means the key and horizontal motion disagree. Amber distinguishes both keys down, a turn with no strafe key, or a key without a clear turn. The display uses at least two counts of horizontal movement. Live input includes the ground and works without recording a demo.
 
 The KEY and MOUSE strips show the last second, newest on the right. Upper marks mean left and lower marks mean right. A red segment shows a disagreement. On paired reversals within 250 ms, KEY FIRST means the key switched before the mouse. MOUSE FIRST means the reverse. Timings are estimates from input polling and smoothing. The last comparison stays visible for 1.25 seconds. The Air A/D percentage still uses only eligible airborne demo samples.
+
+### Musical movement feedback
+
+Press A and move left, or D and move right, to play the next note and a matching halo. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
+
+Record a fresh gc_ demo for landing harmony. Each detected hop advances an original D minor 9, B-flat major 7, F add9, C6/9 progression. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a bell. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.

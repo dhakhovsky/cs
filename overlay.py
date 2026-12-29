@@ -10,6 +10,7 @@ import queue
 import hop_fx
 import evolving
 import steering
+import harmony
 import time
 from game_copilot import Windows, KEYS
 from goldsrc import LiveDemo
@@ -42,6 +43,8 @@ class Dashboard:
         self.saved_score=None
         self.last_progress=0
         self.steering=steering.Steering()
+        self.gesture=harmony.Gesture()
+        self.halo=None
         self.mouse=deque()
         self.gains=deque(maxlen=8)
         self.latest=self.last_hop=self.last_model=None
@@ -51,10 +54,14 @@ class Dashboard:
 
     def inputs(self,t,keys,x,y,w):
         self.steering.add(t,keys,x,y)
+        event=self.gesture.update(t,self.steering.key,self.steering.motion)
+        if event:
+            self.halo=(t,event)
         self.keys=keys
         self.mouse.append((t,x,y,w))
         while self.mouse and self.mouse[0][0]<t-.12:
             self.mouse.popleft()
+        return event
 
     def report(self,t,r):
         if not r:
@@ -149,7 +156,7 @@ class Dashboard:
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
-        return dict(steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        return dict(halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
@@ -194,6 +201,9 @@ def draw(canvas,data,s):
     if data.get('effect') and not data.get('opacity_hint'):
         at,delta=data['effect']
         hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
+    if data.get('halo'):
+        at,event=data['halo']
+        harmony.halo(canvas,s,event,time.monotonic()-at,data.get('intensity',1))
     steering.paint(canvas,label,s,data['steer'],data['keys'])
     w=data['mouse'][2]
     label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
@@ -364,12 +374,16 @@ def run():
                 panel.keys=()
                 panel.mouse.clear()
                 panel.steering=steering.Steering()
+                panel.gesture=harmony.Gesture()
+                panel.halo=None
                 panel.updated=-100
                 demo.pause()
                 refresh=read=0
             x,y,w=win.poll(active)
             if active:
-                panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
+                event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
+                if event:
+                    audio.gesture(event,volume)
                 if now>=read:
                     read=now+refresh_demo(panel,demo,win.demo_dir,now,tracker,audio,volume)
             if now>=refresh:

@@ -5,6 +5,7 @@ import random
 import threading
 import time
 from array import array
+from harmony import Instrument
 from collections import deque
 
 RATE=24000
@@ -38,6 +39,7 @@ class Synth:
     def __init__(self):
         self.phase=self.mod=self.tone=self.level=self.noise=0.
         self.random=random.Random(23)
+        self.instrument=Instrument()
         self.age=10.
         self.target=0.
         self.cut_age=1.
@@ -59,12 +61,16 @@ class Synth:
         return env*math.tanh(2.2*math.sin(phase)+.45*math.sin(phase*3))
 
     def change(self,delta):
+        if self.age>1.6:
+            self.instrument.streak=0
+            self.instrument.step=0
+        self.instrument.landing(delta)
         self.target=max(-1.,min(1.,delta/60))
         self.age=0.
 
     def block(self,volume):
         out=array('h')
-        for _ in range(BLOCK):
+        for note in self.instrument.block(BLOCK):
             self.age+=1/RATE
             self.tone+=(self.target-self.tone)*.00095
             tone=self.tone
@@ -72,7 +78,7 @@ class Synth:
             sustain=max(0.,min(1.,(1.06-self.age)/.38))
             desired=volume*sustain*(.23+.37*abs(self.target))*(.64+.36*attack)
             self.level+=(desired-self.level)*.004
-            hz=290+205*tone+attack*48*self.target
+            hz=146.832+min(0,tone)*55
             self.phase=(self.phase+math.tau*hz/RATE)%math.tau
             self.mod=(self.mod+math.tau*(4+29*max(-tone,0))/RATE)%math.tau
             self.noise=.8*self.noise+.2*self.random.uniform(-1,1)
@@ -83,7 +89,8 @@ class Synth:
             voice+=bright*(.42*math.sin(2*p)+.21*math.sin(4*p))
             voice+=dark*(.46*math.sin(3*p+self.mod)+.48*self.noise)
             voice+=attack*.27*self.noise
-            sample=self.level*math.tanh(voice)
+            # The evolving undercurrent recedes beneath the played chord.
+            sample=.60*math.tanh(volume*1.95*note+self.level*(.18+.74*dark)*voice)
             if self.cut_age<.32:
                 blend=min(1.,self.cut_age/.006,(.32-self.cut_age)/.025)
                 sample=sample*(1-.84*blend)+volume*.58*self.warning()
@@ -99,6 +106,7 @@ class Audio:
     def __init__(self):
         self.pending=deque()
         self.alerts=deque()
+        self.gestures=deque(maxlen=6)
         self.volume=0.
         self.running=True
         self.thread=threading.Thread(target=self.stream,daemon=True)
@@ -114,10 +122,16 @@ class Audio:
         if volume and self.running:
             self.alerts.append(True)
 
+    def gesture(self,event,volume):
+        self.volume=volume
+        if self.running and volume:
+            self.gestures.append(event)
+
     def mute(self):
         self.volume=0
         self.pending.clear()
         self.alerts.clear()
+        self.gestures.clear()
 
     def close(self):
         self.running=False
@@ -147,6 +161,8 @@ class Audio:
                     while h.flags&16 and self.running:
                         time.sleep(.002)
                     try:
+                        if self.gestures:
+                            synth.instrument.gesture(self.gestures.popleft())
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
@@ -155,10 +171,14 @@ class Audio:
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.
                     if not self.volume:
+                        synth.instrument.notes.clear()
                         synth.age=10
                         synth.cut_age=1
                         synth.level=0
-                    buf.raw=synth.block(self.volume) if synth.age<1.2 or synth.cut_age<.32 else bytes(BLOCK*2)
+                    if synth.age<1.7 or synth.cut_age<.32 or synth.instrument.notes:
+                        buf.raw=synth.block(self.volume)
+                    else:
+                        buf.raw=bytes(BLOCK*2)
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))
         except OSError as error:
