@@ -86,3 +86,44 @@ def paint(canvas,s,delta,age,intensity):
         y=(18+7*u)*s
         canvas.create_text(445*s+1,y+1,text=msg,font=font,fill='#050814')
         canvas.create_text(445*s,y,text=msg,font=font,fill=colors[2])
+
+FIRE_TIME=.76
+
+def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
+    """Staggered, transparent starbursts across the client area."""
+    if not 0<=age<FIRE_TIME or not intensity or delta<=0:
+        return
+    power=strength(delta)*intensity
+    rng=random.Random(seed)
+    short=min(width,height)
+    palettes=(('#74ffdf','#43cfff','#efffff'),('#ffd375','#ff907d','#fff8cc'),
+              ('#ab91ff','#ff9de4','#f0eaff'))
+    for j,(fx,fy) in enumerate(((.18,.36),(.82,.4),(.47,.16),(.65,.81),(.22,.79),(.91,.72))):
+        x=width*(fx+rng.uniform(-.04,.04))
+        y=height*(fy+rng.uniform(-.04,.04))
+        delay=j*.038
+        u=(age-delay)/(FIRE_TIME-delay)
+        palette=palettes[(j+seed)%3]
+        for k in range(10+round(22*power)):
+            angle=rng.random()*math.tau
+            distance=short*(.13*intensity+.30*power)*rng.uniform(.46,1.)
+            lifetime=rng.uniform(.68,1.)
+            if not 0<=u<lifetime:
+                continue
+            v=u/lifetime
+            def point(t):
+                r=distance*(1-(1-t)**3)
+                return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
+            head=point(v)
+            tail=point(max(0,v-.08))
+            # Reject the whole segment if its bounding box touches the safe disc.
+            dx=max(0,min(head[0],tail[0])-width/2,width/2-max(head[0],tail[0]))
+            dy=max(0,min(head[1],tail[1])-height/2,height/2-max(head[1],tail[1]))
+            if dx*dx+dy*dy<(clear+8)**2:
+                continue
+            w=max(1,min(6,short/900*(1+3*power)*(1-v)))
+            canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
+                               stipple='gray50' if v<.58 else 'gray25',tags='sparks')
+            if k%3==0 and v<.8:
+                a,b=head
+                canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],outline='',tags='sparks')

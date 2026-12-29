@@ -38,6 +38,7 @@ class Dashboard:
 
     def reset(self):
         self.effect=None
+        self.fire=None
         self.cap=None
         self.completed=None
         self.saved_score=None
@@ -156,7 +157,8 @@ class Dashboard:
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
-        return dict(halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        fire=self.fire if live and self.fire and 0<=t-self.fire[0]<hop_fx.FIRE_TIME else None
+        return dict(fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
@@ -170,12 +172,43 @@ def hud_scale(width,height,zoom):
 def opacity(value,taps):
     return max(.2,min(1,round(value+.1*((33 in taps)-(34 in taps)),2)))
 
-def draw(canvas,data,s):
-    canvas.delete('all')
-    def label(x,y,value,color=TEXT,size=15):
+def layout(rect,corner,zoom,recap):
+    l,t,r,b=rect
+    s=hud_scale(r-l,b-t,zoom)
+    if corner=='center':
+        # Keep the crosshair fixed even when the bottom recap opens.
+        s=min(s,(r-l-32)/800,(b-t-32)/644)
+        width,height=800,500
+    else:
+        if recap:
+            s=min(s,(b-t-32)/392)
+            rect=(l,t,r,b-round(72*s))
+        width,height=640,320
+    width,height=round(width*s),round(height*s)
+    x,y=position(rect,width,height,corner)
+    return s,x,y,width,height
+
+def draw(canvas,data,s,center=False):
+    def label_steer(x,y,value,color=TEXT,size=15):
         style=dict(text=value,font=('Segoe UI Black' if size>=17 else 'Segoe UI',-round(size*s),'bold'))
         canvas.create_text(x*s+1,y*s+1,fill='#030609',**style)
         canvas.create_text(x*s,y*s,fill=color,**style)
+    canvas.delete('all')
+    dx=80 if center else 0
+    gap=180 if center else 0
+    # Draw upper instruments in their original coordinates, then center
+    # them horizontally. Only the trace and coaching text move down.
+    if data.get('effect') and not data.get('opacity_hint'):
+        at,delta=data['effect']
+        hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
+    if data.get('halo'):
+        at,event=data['halo']
+        harmony.halo(canvas,s,event,time.monotonic()-at,data.get('intensity',1))
+    steering.paint(canvas,label_steer,s,data['steer'],data['keys'],gap)
+    if center:
+        canvas.move('all',dx*s,0)
+    def label(x,y,value,color=TEXT,size=15):
+        label_steer(x+dx,y,value,color,size)
     metrics={name:(value,color) for name,value,color in data['metrics']}
     def stat(name,x,y,size=22):
         if name in metrics:
@@ -183,33 +216,31 @@ def draw(canvas,data,s):
             label(x,y,name,TEXT,15)
             label(x,y+23,value,color,size)
     stat('Speed',320,10,25)
-    stat('Air change',526,247)
-    for x,names in [(114,['Air A/D · 2s','Input / ideal','Ground before']),
-                    (526,['Chain / best','Session peak'])]:
+    left,right=(42,598) if center else (114,526)
+    row=78 if center else 53
+    first=119 if center else 88
+    last=first+3*row
+    stat('Air change',right,last)
+    for x,names in [(left,['Air A/D · 2s','Input / ideal','Ground before']),
+                    (right,['Chain / best','Session peak'])]:
         for i,name in enumerate(names):
-            stat(name,x,88+i*53)
-    stat('Last air A/D',114,247)
-    label(526,194,data['source'],GREEN,13)
+            stat(name,x,first+i*row)
+    stat('Last air A/D',left,last)
+    label(right,first+2*row,data['source'],GREEN,13)
     if data['gains']:
         peak=max(1,max(map(abs,data['gains'])))
         for i,v in enumerate(reversed(data['gains'])):
-            right=590-i*17
-            canvas.create_rectangle((right-12)*s,220*s,right*s,(220-14*v/peak)*s,
+            edge=dx+right+64-i*17
+            base=first+2*row+26
+            canvas.create_rectangle((edge-12)*s,base*s,edge*s,(base-14*v/peak)*s,
                                     fill=GREEN if v>=0 else RED,outline='')
     elif data['source']=='INPUT ONLY':
-        label(526,216,'Record a fresh gc_ demo',TEXT,12)
-    if data.get('effect') and not data.get('opacity_hint'):
-        at,delta=data['effect']
-        hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
-    if data.get('halo'):
-        at,event=data['halo']
-        harmony.halo(canvas,s,event,time.monotonic()-at,data.get('intensity',1))
-    steering.paint(canvas,label,s,data['steer'],data['keys'])
+        label(right,first+2*row+22,'Record a fresh gc_ demo',TEXT,12)
     w=data['mouse'][2]
     label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
-    label(320,290,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
+    label(320,290+gap,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
     if data.get('opacity_hint'):
-        label(320,308,data['opacity_hint'],TEXT,13)
+        label(320,308+gap,data['opacity_hint'],TEXT,13)
 
 def render(messages):
     import tkinter as tk
@@ -260,21 +291,18 @@ def render(messages):
             applied=data['alpha']
             root.attributes('-alpha',applied)
         l,t,r,b=rect
-        s=hud_scale(r-l,b-t,data['zoom'])
+        recap=data.get('summary')
+        s,x,y,width,height=layout(rect,corner,data['zoom'],recap)
         if s<.4:
             u.ShowWindow(hwnd,0)
             previous=None
             continue
-        width,height=round(640*s),round(320*s)
-        left,top=position(rect,width,height,corner)
-        recap=data.get('summary')
-        if recap:
-            # Reserve a strip below the HUD even at maximum zoom.
-            s=min(s,(b-t-32)/392)
-            width,height=round(640*s),round(320*s)
-            x,y=position((l,t,r,b-round(72*s)),width,height,corner)
-            left,top=l,y
-            width,height=r-l,b-y
+        left,top=x,y
+        fire=data.get('fire') if data['intensity'] else None
+        if fire:
+            left,top,width,height=l,t,r-l,b-t
+        elif recap:
+            left,width,height=l,r-l,b-y
         geometry=(left,top,width,height)
         if previous!=geometry:
             root.geometry(f'{width}x{height}')
@@ -283,9 +311,14 @@ def render(messages):
             restore_at=last+1
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
-        draw(canvas,data,s)
+        draw(canvas,data,s,corner=="center")
+        if fire or recap:
+            canvas.move('all',x-left,y-top)
+        if fire:
+            at,net=fire
+            hop_fx.fireworks(canvas,width,height,120*s,net,last-at,data['intensity'],int(at*1000))
+            canvas.tag_lower('sparks')
         if recap:
-            canvas.move('all',x-l,0)
             cx=width/2
             base=height-12
             canvas.create_rectangle(cx-320*s,base-66*s,cx+320*s,base,
@@ -318,6 +351,9 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
             for _ in report.get('possible_penalties',[]):
                 audio.cut(volume)
         if tracker and tracker.cues:
+            for cue in tracker.cues:
+                if cue is not None:
+                    panel.fire=(now,cue[1]) if cue[1]>0 else None
             if audio:
                 for cue in tracker.cues:
                     audio.play(cue,volume)
@@ -395,6 +431,7 @@ def run():
                 audio.mute()
                 tracker=evolving.Landings()
                 panel.effect=None
+                panel.fire=None
                 panel.keys=()
                 panel.mouse.clear()
                 panel.steering=steering.Steering()

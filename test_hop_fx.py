@@ -137,3 +137,23 @@ class SpeedLoss(unittest.TestCase):
         self.assertEqual(a.losses,1)
         self.assertEqual(a.instrument.streak,0)
         self.assertTrue(any(a.block(1)))
+
+class Fireworks(unittest.TestCase):
+    def test_screen_and_clearance(self):
+        canvas=Mock()
+        for age in (.04,.16,.35,.58):
+            fx.fireworks(canvas,1920,1080,144,36,age,1,123)
+        calls=canvas.create_line.call_args_list
+        self.assertGreater(len(calls),100)
+        self.assertTrue(any(c.args[0]<300 for c in calls))
+        self.assertTrue(any(c.args[0]>1620 for c in calls))
+        for c in calls:
+            x,y,a,b=c.args
+            for f in (0,.5,1):
+                self.assertGreater((x+(a-x)*f-960)**2+(y+(b-y)*f-540)**2,144**2)
+
+    def test_no_burst(self):
+        for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,.8,1)]:
+            c=Mock()
+            fx.fireworks(c,1280,720,120,delta,age,level,3)
+            c.create_line.assert_not_called()

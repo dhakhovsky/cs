@@ -138,3 +138,9 @@ The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, w
 Listen for a centered falling reed tone over quieter chimes. It sounds on each net loss, deepens with the size of the drop and grows stronger across consecutive losses. A flat or positive hop clears the loss streak. The separate double buzz still signals a possible speed clamp.
 
 The first hop uses takeoff to landing. Subsequent hops in the same set compare consecutive landing speeds, including the intervening ground time. A sampled rebound uses the last descent speed. Losing 30 UPS between hops and gaining 10 UPS in flight sounds like a 20 UPS loss. The glass chimes follow air gain while the strings and reed follow net speed. The Air change number and visual burst still measure the flight alone.
+
+### Clear crosshair
+
+The centered HUD reserves an unmarked circle around the crosshair. At 1080p and default zoom it is about 288 pixels across. Speed and the direction dial sit above it, stats flank it and the mouse timing trace sits below it. The recap leaves these positions fixed. F10 still cycles through the compact corner layouts.
+
+On a positive net hop, six staggered fireworks spread across the game window for up to 760 ms. Bigger gains increase trail length and particle count up to +60 UPS. Trails use the HUD opacity plus a sparse pixel pattern. F3 scales or disables them. A flat or losing landing cancels the celebration.

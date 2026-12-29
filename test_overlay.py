@@ -194,3 +194,36 @@ class RollingWindow(unittest.TestCase):
         self.assertEqual(r['eligible_turns'],0)
         self.assertNotIn('air_match',r)
         self.assertEqual(r['last_air_match'],1)
+
+class ClearCenter(unittest.TestCase):
+    def test_center_is_fixed(self):
+        from overlay import layout
+        for w,h in [(800,600),(1702,1167),(1920,1080),(3440,1440)]:
+            for zoom in (.6,1,2):
+                args=((0,0,w,h),'center',zoom)
+                s,x,y,width,height=layout(*args,False)
+                self.assertEqual(layout(*args,True),(s,x,y,width,height))
+                self.assertLessEqual(abs(2*x+width-w),1)
+                self.assertLessEqual(abs(2*y+height-h),1)
+                self.assertLess(y+height,h-12-66*s)
+
+    def test_clear_zone_including_bursts(self):
+        from unittest.mock import patch
+        panel=Dashboard()
+        panel.inputs(.1,['A'],-9,1,0)
+        panel.report(.1,sample())
+        for delta in (-60,60):
+            c=Mock()
+            data=dict(panel.view(.1),effect=(.1,delta),halo=(.1,(-1,True,0)))
+            with patch('overlay.time.monotonic',return_value=.28):
+                draw(c,data,1,center=True)
+            cx=320
+            for name,args,kw in c.method_calls:
+                if name=='move':
+                    cx+=args[1]
+                elif name.startswith('create_'):
+                    xs,ys=args[::2],args[1::2]
+                    dx=max(0,min(xs)-cx,cx-max(xs))
+                    dy=max(0,min(ys)-250,250-max(ys))
+                    self.assertGreaterEqual(dx*dx+dy*dy,120**2)
+            self.assertEqual(cx,400)

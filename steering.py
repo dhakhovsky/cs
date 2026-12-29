@@ -66,7 +66,7 @@ class Steering:
                 history.append((slot,key,motion))
         return dict(angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
 
-def paint(canvas,label,s,steer,keys):
+def paint(canvas,label,s,steer,keys,gap=0):
     mint,red,gold,white,gray='#66ffcb','#ff615c','#ffd16d','#f5fbff','#91a6b9'
     ink='#071722'
     def line(points,col,w):
@@ -106,20 +106,20 @@ def paint(canvas,label,s,steer,keys):
     side='LEFT' if m<0 else 'RIGHT' if m else 'VERTICAL'
     direction='↑' if a and a>0 else '↓'
     text='MOUSE' if a is None else f'{side}  {tilt}°'+(direction if tilt else '')
-    label(320,202,text,tint,16)
-    label(320,221,steer['state'],tint,15)
-    for y,title in [(240,'KEY'),(252,'MOUSE')]:
+    label(320,202+gap,text,tint,16)
+    label(320,221+gap,steer['state'],tint,15)
+    for y,title in [(240+gap,'KEY'),(252+gap,'MOUSE')]:
         label(203,y,title,white,10)
         line([230,y,410,y],ink,10)
     for slot,key,motion in steer['history']:
         x=408-4.45*slot
-        for y,v in [(240,key),(252,motion)]:
+        for y,v in [(240+gap,key),(252+gap,motion)]:
             if v:
                 y+=0 if v==2 else 2.5*v
                 line([x-1,y,x+1,y],color(key,motion),3)
     lag=steer['mouse_after_key_ms']
     if lag is not None:
         msg='TOGETHER' if not lag else ('KEY FIRST' if lag>0 else 'MOUSE FIRST')+f'  {abs(lag)} ms'
-        label(320,265,msg,white,11)
+        label(320,265+gap,msg,white,11)
     for x,key in [(245,'W'),(395,'S')]:
         label(x,56,key,mint if key in keys else gray,14)
