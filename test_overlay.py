@@ -16,13 +16,13 @@ class Overlay(unittest.TestCase):
         self.assertEqual(v['metrics'][0][1],'—')
         p.report(.21,dict(sample(),air_match=.75))
         self.assertEqual(p.view(.22)['metrics'][0][1],'75%')
-        self.assertEqual(p.view(.6)['metrics'][0][1],'—')
+        self.assertEqual(p.view(.6)['metrics'][0][1],'75%')
         p.report(.61,sample())
-        self.assertEqual(p.view(.62)['metrics'][0][1],'—')
+        self.assertEqual(p.view(.62)['metrics'][0][1],'75% last')
         self.assertEqual(v['source'],'INPUT ONLY')
         self.assertGreater(v['mouse'][0],0)
         p.inputs(3,[],0,0,0)
-        self.assertEqual(p.view(3)['metrics'][0][1],'—')
+        self.assertEqual(p.view(3)['metrics'][0][1],'75% last')
 
     def test_chain_and_stale_data(self):
         p=Dashboard()
@@ -35,8 +35,8 @@ class Overlay(unittest.TestCase):
         self.assertIn('93.0° / 88.0°',[r[1] for r in v['metrics']])
         p.report(3,sample(0,300))
         self.assertEqual((p.chain,p.best_chain),(1,2))
-        self.assertEqual(p.view(6)['source'],'INPUT ONLY')
-        self.assertEqual(p.view(6)['gains'],[])
+        self.assertEqual(p.view(6)['source'],'LAST DEMO')
+        self.assertEqual(p.view(6)['gains'],[5,-4,0])
         p.reset()
         self.assertEqual(p.best,294)
         self.assertIsNone(p.last_hop)
@@ -133,13 +133,13 @@ class BufferedAir(unittest.TestCase):
             for i in range(length+2):
                 a.add(State(i*.01,i in (0,length+1),336,0,200,i,0,-250,10,250,10,514))
             r=a.report()
-            self.assertNotIn('air_match',r)
+            self.assertEqual(r.get('air_match'),1 if length==40 else None)
             panel.report(1,r)
             panel.report(2,sample())
             values={k:v for k,v,_ in panel.view(2)['metrics']}
-            self.assertEqual(values['Air A/D · 2s'],'—')
+            self.assertEqual(values['Air A/D · 2s'],'100% last' if length==40 else '5/12 last')
             self.assertEqual(values['Last air A/D'],'100%' if length==40 else '5/12 turns')
-            self.assertNotIn('Last air A/D',[k for k,_,_ in panel.view(5)['metrics']])
+            self.assertIn('Last air A/D',[k for k,_,_ in panel.view(5)['metrics']])
 
 class HudLog(unittest.TestCase):
     def test_shared_reading(self):
@@ -165,3 +165,32 @@ class HudLog(unittest.TestCase):
                 recorder.close()
             feed.read(stream())
             self.assertIsNone(feed.snapshot(0))
+
+class RollingWindow(unittest.TestCase):
+    def test_three_short_hops_and_stop(self):
+        from goldsrc import Analyzer,State
+        a=Analyzer()
+        panel=Dashboard()
+        for jump in range(3):
+            for i in range(6):
+                # 20ms demo spacing, 10ms command. Ground and first air excluded.
+                a.add(State(jump*.12+i*.02,i==5,250,0,100,i,0,-250,10,250,10,512))
+            r=a.report()
+            self.assertEqual(r['eligible_turns'],4*(jump+1))
+            self.assertEqual(r['tested'],0)
+            panel.report(jump,r)
+            self.assertEqual(panel.view(jump)['metrics'][0][1],['4/12','8/12','100%'][jump])
+        self.assertEqual(panel.view(20)['metrics'][0][1],'100% last')
+        self.assertEqual(panel.view(20)['source'],'LAST DEMO')
+        panel.reset()
+        self.assertEqual(panel.view(20)['metrics'][0][1],'—')
+
+    def test_buffered_run_and_idle(self):
+        from goldsrc import Analyzer,State
+        a=Analyzer()
+        for i in range(230):
+            a.add(State(i*.01,i>=13,250,0,0,i,0,-250,10,250,10,512))
+        r=a.report()
+        self.assertEqual(r['eligible_turns'],0)
+        self.assertNotIn('air_match',r)
+        self.assertEqual(r['last_air_match'],1)

@@ -1,4 +1,5 @@
 """GoldSrc protocol 5 POV demo reader and horizontal air-movement analysis."""
+from collections import deque
 import argparse
 import json
 import math
@@ -140,6 +141,9 @@ class Analyzer:
         self.clear()
     def reset(self):
         self.prev=None
+        self.window=deque()
+        self.window_hits=0
+        self.last_score=None
         self.air_turns=[]
         self.landed=None
         self.landing_speed=None
@@ -160,6 +164,12 @@ class Analyzer:
         if s is None:
             self.reset()
             return
+        if p and s.t<p.t:
+            self.reset()
+            p=None
+        # Keep the two-second window independent of poll and landing boundaries.
+        while self.window and self.window[0][0]<=s.t-2:
+            self.window_hits-=self.window.popleft()[1]
         if s.ground and p and not p.ground and 0<s.t-p.t<=.1:
             turns=[ok for t,ok in self.air_turns if t>=p.t-2]
             self.completed_air=dict(pairs=sum(turns),samples=len(turns))
@@ -192,7 +202,7 @@ class Analyzer:
                     self.hops.append(dict(takeoff=round(speed,2),landing=round(s.speed,2),
                         delta=round(s.speed-speed,2),ground_delta=ground_delta,ground_before_ms=wait,air_ms=round(1000*(s.t-start))))
             self.takeoff=None
-        elif not p.ground and not s.ground and 0<s.ms<=50 and abs((s.t-p.t)*1000-s.ms)<=1.5:
+        elif not p.ground and not s.ground:
             # GoldSrc IN_MOVELEFT / IN_MOVERIGHT. Use the demo command
             # and yaw together, never mix buffered frames with live keys.
             key=s.buttons & (512|1024)
@@ -200,8 +210,15 @@ class Analyzer:
             if turn and abs(turn)<180 and ((key==512 and s.side<0) or (key==1024 and s.side>0)):
                 ok=(key==512)==(turn>0)
                 self.air_turns.append((s.t,ok))
+                self.window.append((s.t,ok))
+                self.window_hits+=int(ok)
+                if len(self.window)>=12:
+                    self.last_score=self.window_hits/len(self.window)
                 self.air_samples+=1
                 self.air_pairs+=int(ok)
+            # Only the physics prediction needs exact single-command timing.
+            if not (0<s.ms<=50 and abs((s.t-p.t)*1000-s.ms)<=1.5):
+                return
             model=air_step(p.vx,p.vy,s.yaw,s.forward,s.side,s.ms,s.maxspeed,s.airaccel)
             if not model:
                 return
@@ -223,11 +240,13 @@ class Analyzer:
             r.update(air_pairs=self.air_pairs,air_samples=self.air_samples)
         if self.prev:
             r.update(demo_ms=round(self.prev.t*1000),grounded=self.prev.ground)
-        if self.prev and not self.prev.ground:
-            self.air_turns=[v for v in self.air_turns if v[0]>=self.prev.t-2]
-            r['eligible_turns']=len(self.air_turns)
-            if len(self.air_turns)>=12:
-                r['air_match']=sum(ok for _,ok in self.air_turns)/len(self.air_turns)
+        if self.prev:
+            r['eligible_turns']=len(self.window)
+            if len(self.window)>=12:
+                self.last_score=self.window_hits/len(self.window)
+                r['air_match']=self.last_score
+            if self.last_score is not None:
+                r['last_air_match']=self.last_score
         if self.penalties:
             r['possible_penalties']=self.penalties
         if n>=5 and n>=.8*self.tested:

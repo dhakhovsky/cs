@@ -34,6 +34,8 @@ class Dashboard:
 
     def reset(self):
         self.completed=None
+        self.saved_score=None
+        self.last_progress=0
         self.mouse=deque()
         self.gains=deque(maxlen=8)
         self.latest=self.last_hop=self.last_model=None
@@ -52,6 +54,9 @@ class Dashboard:
             return
         if 'completed_air' in r:
             self.completed=(t,r['completed_air'])
+        self.saved_score=r.get('air_match',r.get('last_air_match',self.saved_score))
+        if r.get('eligible_turns'):
+            self.last_progress=r['eligible_turns']
         self.latest=r
         self.updated=t
         self.best=max(self.best,r['peak_speed'])
@@ -68,29 +73,39 @@ class Dashboard:
 
     def view(self,t):
         live=t-self.updated<2
-        hop=self.last_hop if live and t-self.landed<4 else None
-        m=self.last_model if live and t-self.modeled<2 else None
-        ratio=self.latest.get('air_match') if live and t-self.updated<.35 else None
+        retained=self.latest is not None and not live
+        hop=self.last_hop if retained or (live and t-self.landed<4) else None
+        m=self.last_model if self.latest and self.updated-self.modeled<2 else None
+        ratio=self.latest.get('air_match') if live else None
         x,y,w=(sum(row[i] for row in self.mouse) for i in [1,2,3])
         metrics=[]
         def add(label,val,color=TEXT):
             metrics.append((label,val,color))
-        add('Air A/D · 2s','—' if ratio is None else f'{ratio:.0%}',
-            MUTED if ratio is None else GREEN if ratio>=.9 else AMBER)
-        if self.completed and t-self.completed[0]<4:
+        count=self.latest.get('eligible_turns',0) if live else 0
+        if ratio is not None:
+            add('Air A/D · 2s',f'{ratio:.0%}',GREEN if ratio>=.9 else AMBER)
+        elif count:
+            add('Air A/D · 2s',f'{count}/12',MUTED)
+        elif self.saved_score is not None:
+            add('Air A/D · 2s',f'{self.saved_score:.0%} last',MUTED)
+        elif self.last_progress:
+            add('Air A/D · 2s',f'{self.last_progress}/12 last',MUTED)
+        else:
+            add('Air A/D · 2s','0/12' if live else '—',MUTED)
+        if self.completed:
             last=self.completed[1]
-            count=last['samples']
-            if count>=12:
-                score=last['pairs']/count
+            n=last['samples']
+            if n>=12:
+                score=last['pairs']/n
                 add('Last air A/D',f'{score:.0%}',GREEN if score>=.9 else AMBER)
             else:
-                add('Last air A/D',f'{count}/12 turns',MUTED)
+                add('Last air A/D',f'{n}/12 turns',MUTED)
         cue='Turn left with A, right with D.'
         if ratio is not None and ratio<.7:
             cue='Match your key to each turn.'
         elif ratio is not None:
             cue='Keep the turns smooth.'
-        if not live:
+        if self.latest is None:
             add('Speed','Waiting for demo',MUTED)
         else:
             add('Speed',f"{self.latest['last_speed']:.1f} UPS")
@@ -115,8 +130,10 @@ class Dashboard:
                     cue='Input angle too wide.' if error>0 else 'Input angle too narrow.'
         if self.best:
             add('Session peak',f'{self.best:.1f} UPS',GREEN)
-        return dict(source='DEMO + INPUT' if live else 'INPUT ONLY',metrics=metrics,
-                    keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if live else [])
+        if retained:
+            cue='Last demo readings · waiting for new data'
+        return dict(source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+                    keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
     u=C.WinDLL('user32')
@@ -245,7 +262,11 @@ def bounds(win):
 
 def refresh_demo(panel,demo,folder,now):
     try:
-        panel.report(now,demo.poll(folder))
+        previous=getattr(demo,'parser',None)
+        report=demo.poll(folder)
+        if previous is not getattr(demo,'parser',None):
+            panel.reset()
+        panel.report(now,report)
         return .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
@@ -301,7 +322,9 @@ def run():
             active=focused and enabled
             if active!=visible:
                 visible=active
-                panel.reset()
+                panel.keys=()
+                panel.mouse.clear()
+                panel.updated=-100
                 demo.pause()
                 refresh=read=0
             x,y,w=win.poll(active)
