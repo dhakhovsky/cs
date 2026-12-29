@@ -56,7 +56,7 @@ class Recording(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             d=root/'gc_jump.dem'
-            data=bytearray(header()+frame(.1,310,0,0)+frame(.11,240,-1,260,2))
+            data=bytearray(header()+frame(.1,310,1,0)+frame(.11,240,0,260,2))
             struct.pack_into('<I',data,540,len(data))
             d.write_bytes(data+bytes(4))
             with d.open('rb') as f:

@@ -68,7 +68,8 @@ def decode(buf,t):
     accel=unpack_from('<f',buf,308)[0]
     if not all(math.isfinite(x) and abs(x)<100000 for x in (t,vx,vy,vz,yaw,forward,side,maxspeed,accel,*xyz)):
         return None
-    return State(t,ground!=-1,vx,vy,vz,yaw,forward,side,buf[238],maxspeed,accel,
+    # POV ref_params.onground is a flag (0 air, 1 ground), not a movement entity index.
+    return State(t,ground>0,vx,vy,vz,yaw,forward,side,buf[238],maxspeed,accel,
                  unpack_from('<H',buf,266)[0],xyz)
 
 class Demo:

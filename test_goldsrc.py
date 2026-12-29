@@ -12,7 +12,7 @@ import game_copilot as companion
 def header():
     return struct.pack('<8sii260s260sII',b'HLDEMO',5,48,b'flat',b'cstrike',0,0)
 
-def frame(t,vx=250,ground=-1,vz=10,buttons=0):
+def frame(t,vx=250,ground=0,vz=10,buttons=0):
     ref=struct.pack('<17f5i13fi',*([0]*17),0,0,0,ground,0,vx,0,vz,*([0]*10),100)
     cmd=struct.pack('<hBx3f3fBxH',0,10,0,90,0,0,250,0,0,buttons)
     data=struct.pack('<f',t)+ref.ljust(232,b'\0')+cmd.ljust(52,b'\0')
@@ -141,3 +141,21 @@ class AirMatch(unittest.TestCase):
         r=a.report()
         self.assertNotIn('air_match',r)
         self.assertAlmostEqual(r['last_air_match'],11/12)
+
+class PovFlags(unittest.TestCase):
+    def test_binary_ground_flag_and_sparse_air_commands(self):
+        data=bytearray(header())
+        for i in range(15):
+            grounded=i in (0,14)
+            row=bytearray(frame(.04*i,ground=int(grounded),vz=0 if grounded else 244-32*i,buttons=512))
+            struct.pack_into('<f',row,9+244,i*2)
+            struct.pack_into('<f',row,9+256,-250)
+            data.extend(row)
+        a=g.Analyzer()
+        for s in g.Demo().read(io.BytesIO(data)):
+            a.add(s)
+        r=a.report()
+        self.assertEqual((r['ground_frames'],r['air_frames']),(2,13))
+        self.assertEqual((r['air_pairs'],r['air_samples']),(12,12))
+        self.assertEqual(r['air_match'],1)
+        self.assertEqual(r['tested'],0)

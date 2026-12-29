@@ -115,7 +115,7 @@ class CenterHUD(unittest.TestCase):
         demo=LiveDemo()
         with TemporaryDirectory() as folder:
             path=Path(folder)/'gc_start.dem'
-            path.write_bytes(header()+frame(.01,ground=0))
+            path.write_bytes(header()+frame(.01,ground=1))
             demo.resume=0
             refresh_demo(panel,demo,folder,1)
             self.assertEqual(panel.view(1)['source'],'DEMO + INPUT')
