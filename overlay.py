@@ -38,6 +38,7 @@ class Dashboard:
 
     def reset(self):
         self.effect=None
+        self.issue=None
         self.fire=deque(maxlen=4)
         self.cap=None
         self.completed=None
@@ -149,6 +150,10 @@ class Dashboard:
                     cue='Input angle too wide.' if error>0 else 'Input angle too narrow.'
         if self.best:
             add('Session peak',f'{self.best:.1f} UPS',GREEN)
+        if live and self.issue:
+            cue=self.issue
+            metrics=[(name,value,AMBER if color==GREEN and name!='Session peak' else color)
+                     for name,value,color in metrics]
         if retained:
             cue='Last demo readings · waiting for new data'
         if live and self.cap and t-self.cap[0]<1.2:
@@ -370,6 +375,8 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if audio and report:
             for _ in report.get('possible_penalties',[]):
                 audio.cut(volume)
+        if tracker:
+            panel.issue=tracker.runs.issue
         if tracker and tracker.cues:
             for cue in tracker.cues:
                 if cue is not None:
@@ -453,6 +460,7 @@ def run():
                 visible=active
                 audio.mute()
                 tracker=evolving.Landings()
+                panel.issue=None
                 panel.effect=None
                 panel.fire.clear()
                 panel.keys=()
@@ -466,7 +474,7 @@ def run():
             x,y,w=win.poll(active)
             if active:
                 event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
-                if event:
+                if event and not panel.issue:
                     audio.gesture(event,volume)
                 if now>=read:
                     read=now+refresh_demo(panel,demo,win.demo_dir,now,tracker,audio,volume)

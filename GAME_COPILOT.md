@@ -146,3 +146,9 @@ The centered HUD reserves an unmarked circle around the crosshair. At 1080p and 
 On a positive net hop, six staggered fireworks spread across the game window for up to 1.9 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Trails use a separate 10% opacity layer with progressively sparser pixels. Up to four bursts can overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
 
 Three consecutive net gains start translucent green code rain around the crosshair. Each further gain adds streams up to nine consecutive gains. A flat or losing hop resets the streak. The rain ends when the recap opens. F3 also controls the rain.
+
+### Clean gains
+
+Fireworks, gain chords and the rain streak require a positive net hop with at least 180 UPS at landing and at least 70% of the current set's sampled peak. When demo coordinates are available, straight-line horizontal displacement divided by elapsed time must also reach 90 UPS from each of the last three takeoffs in this set (or fewer for a short set). This can flag deliberate U-turns. These are practice defaults for traveling bhops, independent of engine penalties.
+
+A low-speed or tight-circle landing resets the streak, clears fireworks, keeps the timing sound and preserves loss warnings. The HUD keeps the actual air change and A/D agreement visible in amber where they would otherwise look positive. The recap counts qualifying net gains.

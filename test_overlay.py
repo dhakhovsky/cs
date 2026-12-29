@@ -236,3 +236,14 @@ class ClearCenter(unittest.TestCase):
                 draw(Mock(),data,1,center)
             paint.assert_not_called()
             halo.assert_not_called()
+
+class LowSpeedHud(unittest.TestCase):
+    def test_high_sync_is_not_success(self):
+        from overlay import AMBER
+        p=Dashboard()
+        p.report(1,dict(sample(),air_match=1,last_speed=40))
+        p.issue='Low speed. Build a running start before jumping.'
+        v=p.view(1)
+        self.assertEqual(v['cue'],p.issue)
+        self.assertIn(('Air A/D · 2s','100%',AMBER),v['metrics'])
+        self.assertIn(('Air change','+5.0 UPS',AMBER),v['metrics'])

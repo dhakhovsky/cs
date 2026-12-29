@@ -45,8 +45,13 @@ class Landings:
                 # Runs.launch clears end on a new set. Subsequent hops
                 # include the transition loss before the current takeoff.
                 baseline=self.runs.end or self.start
-                self.cues.append((self.events[-1],round(end.speed-baseline.speed,2)))
-                self.runs.land(end,self.events[-1],time.monotonic())
+                air=self.events[-1]
+                net=round(end.speed-baseline.speed,2)
+                self.runs.land(end,air,time.monotonic())
+                # Keep real measurements for review and preserve negative warnings.
+                if self.runs.issue:
+                    air,net=min(air,0),min(net,0)
+                self.cues.append((air,net))
             else:
                 self.runs=Runs()
             self.start=None
