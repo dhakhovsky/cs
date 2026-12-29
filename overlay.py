@@ -7,6 +7,7 @@ import os
 import json
 import sys
 import queue
+import hop_fx
 import time
 from game_copilot import Windows, KEYS
 from goldsrc import LiveDemo
@@ -33,6 +34,7 @@ class Dashboard:
         self.reset()
 
     def reset(self):
+        self.effect=None
         self.completed=None
         self.saved_score=None
         self.last_progress=0
@@ -70,6 +72,8 @@ class Dashboard:
             self.last_hop=h
             self.landed=t
             self.gains.append(h['delta'])
+            # If the game flushes several hops together, only cue the newest.
+            self.effect=(t,h['delta']) if hop_fx.strength(h['delta']) else None
 
     def view(self,t):
         live=t-self.updated<2
@@ -132,7 +136,10 @@ class Dashboard:
             add('Session peak',f'{self.best:.1f} UPS',GREEN)
         if retained:
             cue='Last demo readings · waiting for new data'
-        return dict(source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        effect=None
+        if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
+            effect=self.effect
+        return dict(effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
@@ -181,7 +188,10 @@ def draw(canvas,data,s):
     direction=('←' if x<0 else '→' if x>0 else '·')+(' ↑' if y<0 else ' ↓' if y>0 else '')
     label(268,198,direction,TEXT,19)
     label(363,198,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·')
-    label(320,278,data['cue'],GREEN,16)
+    label(320,278,data['cue'],RED if data['cue'].startswith('Lost speed') else GREEN,16)
+    if data.get('effect'):
+        at,delta=data['effect']
+        hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
     if data.get('opacity_hint'):
         label(320,304,data['opacity_hint'],TEXT,13)
 
@@ -210,6 +220,8 @@ def render(messages):
         raise RuntimeError('Unable to set click-through styles')
     u.ShowWindow(hwnd,0)
 
+    audio=hop_fx.Audio()
+    played=None
     last=time.monotonic()
     restore_at=0
     previous=None
@@ -250,6 +262,11 @@ def render(messages):
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s)
+        event=data.get('effect')
+        if event and event!=played:
+            played=event
+            if 0<=time.monotonic()-event[0]<hop_fx.DURATION:
+                audio.play(event[1],data['volume'])
     root.destroy()
 
 def bounds(win):
@@ -296,15 +313,17 @@ def run():
         zoom=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
     except ValueError:
         zoom=1
-    hint_until=0
+    volume=hop_fx.setting('CS_FX_VOLUME',.5)
+    intensity=hop_fx.setting('CS_FX_VISUAL',1.)
+    fx_hint=hint_until=0
     held=set()
     refresh=read=0
-    print('Overlay ready | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
+    print('Overlay ready | F2 sound | F3 effects | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
         while child.is_alive():
             now=time.monotonic()
             focused=win.focused()
-            pressed={key for key in (33,34,35,36,117,120,121) if focused and win.down(key)}
+            pressed={key for key in (33,34,35,36,113,114,117,120,121) if focused and win.down(key)}
             if 120 in pressed:
                 return
             if 117 in pressed-held:
@@ -318,10 +337,17 @@ def run():
                 taps=pressed-held
                 zoom=max(.6,min(2,round(zoom+.1*((36 in taps)-(35 in taps)),2)))
                 hint_until=now+1.5
+            if enabled and (pressed-held)&{113,114}:
+                if 113 in pressed-held:
+                    volume=0 if volume>=1 else min(1.,volume+.25)
+                if 114 in pressed-held:
+                    intensity=0 if intensity>=1 else min(1.,intensity+.25)
+                fx_hint=now+1.5
             held=pressed
             active=focused and enabled
             if active!=visible:
                 visible=active
+                panel.effect=None
                 panel.keys=()
                 panel.mouse.clear()
                 panel.updated=-100
@@ -335,7 +361,9 @@ def run():
             if now>=refresh:
                 try:
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''
-                    view=dict(panel.view(now),alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
+                    if now<fx_hint:
+                        hint=f'F2 Sound {volume:.0%}   F3 Visuals {intensity:.0%}'
+                    view=dict(panel.view(now),volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
                     messages.put_nowait((bounds(win),corner,view) if active else False)
                     if stream:
                         row=dict(at=now,visible=active)
