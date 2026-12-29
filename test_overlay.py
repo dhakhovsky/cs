@@ -261,3 +261,27 @@ class TextRecap(unittest.TestCase):
         data=p.view(0)
         draw(c,data,1,True)
         self.assertNotIn(data['cue'],[call.kwargs['text'] for call in c.create_text.call_args_list])
+
+class JumpPulse(unittest.TestCase):
+    def test_direction_and_hold(self):
+        for binding,sign in [('up',1),('down',-1)]:
+            p=Dashboard()
+            p.jump=binding
+            p.inputs(0,(),0,0,-sign)
+            self.assertIsNone(p.view(0)['jump_age'])
+            p.inputs(1,(),0,0,sign)
+            self.assertEqual(p.view(1)['jump_age'],0)
+            self.assertIsNone(p.view(1.33)['jump_age'])
+        p=Dashboard()
+        p.jump='space'
+        for t in (0,.5):
+            p.inputs(t,('space',),0,0,0)
+        self.assertIsNone(p.view(.5)['jump_age'])
+        p.inputs(.6,(),0,0,0)
+        p.inputs(.7,('space',),0,0,0)
+        c=Mock()
+        draw(c,p.view(.79),1)
+        self.assertGreater(c.create_oval.call_count,12)
+        for call in c.create_oval.call_args_list:
+            self.assertLessEqual(call.args[2]-320,31)
+        self.assertFalse(any('Wheel' in call.kwargs['text'] for call in c.create_text.call_args_list))

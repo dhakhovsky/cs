@@ -32,6 +32,8 @@ def position(rect,w,h,corner):
 
 class Dashboard:
     def __init__(self):
+        self.jump=os.getenv("CS_JUMP","up")
+        self.jump_at=None
         self.best=0
         self.best_chain=0
         self.reset()
@@ -55,6 +57,9 @@ class Dashboard:
         self.keys=()
 
     def inputs(self,t,keys,x,y,w):
+        if ((self.jump=='up' and w>0) or (self.jump=='down' and w<0) or
+                (self.jump=='space' and 'space' in keys and 'space' not in self.keys)):
+            self.jump_at=t
         self.steering.add(t,keys,x,y)
         event=self.gesture.update(t,self.steering.key,self.steering.motion)
         if event:
@@ -163,7 +168,8 @@ class Dashboard:
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
         fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME]
-        return dict(fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        age=t-self.jump_at if self.jump_at is not None else None
+        return dict(jump_age=age if age is not None and 0<=age<.32 else None,fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
@@ -203,6 +209,19 @@ def draw(canvas,data,s,center=False):
     gap=320 if center else 0
     # Draw upper instruments in their original coordinates, then center
     # them horizontally. Only the trace and coaching text move down.
+    age=data.get('jump_age')
+    if age is not None:
+        # Behind the steering needle, inside the innermost tick.
+        radius=6+25*(1-(1-min(1,age/.085))**3)
+        fade=min(1,(.32-age)/.235)
+        for i in range(24,0,-1):
+            r=radius*i/24
+            light=fade*(1-(i-1)/24)**1.5
+            shade=round(105+150*light)
+            pattern='' if light>.6 else 'gray75' if light>.38 else 'gray50' if light>.18 else 'gray25' if light>.07 else 'gray12'
+            if light>.015:
+                canvas.create_oval((320-r)*s,(85-r)*s,(320+r)*s,(85+r)*s,
+                                   fill='#'+f'{shade:02x}'*3,outline='',stipple=pattern)
     steering.paint(canvas,label_steer,s,data['steer'],data['keys'],gap)
     if center:
         canvas.move('all',dx*s,0)
@@ -235,8 +254,6 @@ def draw(canvas,data,s,center=False):
                                     fill=GREEN if v>=0 else RED,outline='')
     elif data['source']=='INPUT ONLY':
         label(right,first+2*row+22,'Record a fresh gc_ demo',TEXT,12)
-    w=data['mouse'][2]
-    label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
     if data.get('opacity_hint'):
         label(320,308+gap,data['opacity_hint'],TEXT,13)
 
@@ -464,6 +481,7 @@ def run():
                 panel.issue=None
                 panel.effect=None
                 panel.fire.clear()
+                panel.jump_at=None
                 panel.keys=()
                 panel.mouse.clear()
                 panel.steering=steering.Steering()

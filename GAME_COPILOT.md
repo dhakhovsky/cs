@@ -152,3 +152,5 @@ Three consecutive net gains start translucent green code rain around the crossha
 Fireworks, gain chords and the rain streak require a positive net hop with at least 180 UPS at landing and at least 70% of the current set's sampled peak. When demo coordinates are available, straight-line horizontal displacement divided by elapsed time must also reach 90 UPS from each of the last three takeoffs in this set (or fewer for a short set). This can flag deliberate U-turns. These are practice defaults for traveling bhops, independent of engine penalties.
 
 A low-speed or tight-circle landing resets the streak, clears fireworks, keeps the timing sound and preserves loss warnings. The HUD keeps the actual air change and A/D agreement visible in amber where they would otherwise look positive. The recap counts qualifying net gains.
+
+The dial pulses silver for 320 ms on the configured jump input (wheel up, wheel down or a fresh Space press). It works without a demo. It confirms input detection only. A successful takeoff needs separate demo evidence.

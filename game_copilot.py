@@ -248,7 +248,7 @@ class HudFeed:
         return {k:v for k,v in item[1].items() if k not in ('demo','alpha','zoom','corner','opacity_hint')}
 
 @contextmanager
-def managed_overlay(feed=None):
+def managed_overlay(feed=None,jump=None):
     reader=None
     child = None
     if os.getenv('CS_OVERLAY', '1') != '0':
@@ -258,7 +258,8 @@ def managed_overlay(feed=None):
                 # stdout is a private pipe for the local HUD sampler.
                 stdin=subprocess.DEVNULL,stdout=subprocess.PIPE if feed else None,
                 text=True,encoding='utf8',errors='replace',
-                env={k:v for k,v in os.environ.items() if k.upper() != 'OPENAI_API_KEY'})
+                env={**{k:v for k,v in os.environ.items() if k.upper() != 'OPENAI_API_KEY'},
+                     'CS_JUMP':jump or os.getenv('CS_JUMP','up')})
             if feed:
                 reader=threading.Thread(target=feed.read,args=(child.stdout,),daemon=True)
                 reader.start()
@@ -290,7 +291,7 @@ def main():
             return
     recorder=Recorder()
     feed=HudFeed(recorder)
-    with managed_overlay(feed):
+    with managed_overlay(feed,args.jump):
         run_session(win, args, key, recorder, feed)
 
 def run_session(win, args, key, recorder, feed):
