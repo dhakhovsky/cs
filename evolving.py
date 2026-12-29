@@ -42,7 +42,10 @@ class Landings:
                 # speed rather than attributing ground losses to the air.
                 end=p if rebound else s
                 self.events.append(round(end.speed-self.start.speed,2))
-                self.cues.append(self.events[-1])
+                # Runs.launch clears end on a new set. Subsequent hops
+                # include the transition loss before the current takeoff.
+                baseline=self.runs.end or self.start
+                self.cues.append((self.events[-1],round(end.speed-baseline.speed,2)))
                 self.runs.land(end,self.events[-1],time.monotonic())
             else:
                 self.runs=Runs()
@@ -62,6 +65,19 @@ class Synth:
         self.age=10.
         self.target=0.
         self.cut_age=1.
+        self.losses=0
+        self.loss_strength=0.
+
+    def loss_sound(self):
+        # Dry, centered downward glide stays distinct from the stereo bells.
+        t=self.age
+        strength=self.loss_strength
+        duration=.22+.10*strength
+        u=t/duration
+        env=min(1.,t/.009,max(0.,(duration-t)/.065))
+        phase=math.tau*t*(620-(360+140*strength)*u/2)
+        return env*(.29+.19*strength)*(math.sin(phase)+.26*math.sin(3*phase)+.10*math.sin(5*phase))
+
 
     def cut(self):
         self.cut_age=0.
@@ -79,11 +95,17 @@ class Synth:
         phase=math.tau*((510 if second else 880)*t-790*t*t)
         return env*math.tanh(2.2*math.sin(phase)+.45*math.sin(phase*3))
 
-    def change(self,delta):
+    def change(self,delta,net=None):
+        if net is None:
+            net=delta
         if self.age>1.6:
             self.instrument.streak=0
             self.instrument.step=0
-        self.instrument.landing(delta)
+            self.losses=0
+        self.losses=self.losses+1 if net<0 else 0
+        self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
+        self.instrument.landing(net)
+        # Glass follows flight. Strings and the descending reed follow net.
         self.instrument.sparkle(False,delta)
         self.target=max(-1.,min(1.,delta/60))
         self.age=0.
@@ -113,6 +135,11 @@ class Synth:
             voice+=attack*.27*self.noise
             # The evolving undercurrent recedes beneath the played chord.
             body=self.level*(.18+.74*dark)*voice
+            if self.losses and self.age<.32:
+                duck=min(1.,self.age/.009,(.32-self.age)/.09)
+                left*=1-.66*duck
+                right*=1-.66*duck
+                body=body*(1-.66*duck)+volume*self.loss_sound()
             scale=1.
             warning=0.
             if self.cut_age<.32:
@@ -202,7 +229,7 @@ class Audio:
                             if cue is None:
                                 synth.instrument.sparkle(True)
                             else:
-                                synth.change(cue)
+                                synth.change(*cue)
                             spacing=3
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.

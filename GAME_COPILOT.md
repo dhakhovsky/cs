@@ -132,3 +132,9 @@ The strip counts flights that gained speed, shows the sampled peak and computes 
 A detected takeoff scatters three rising glass notes. A landing answers with descending chimes, a warm impact and a slow stereo string swell. Speed gain brightens the landing. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
 
 The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, with 60% default opacity. Page Up and Page Down adjust transparency. Home and End change size.
+
+### Hearing net speed loss
+
+Listen for a centered falling reed tone over quieter chimes. It sounds on each net loss, deepens with the size of the drop and grows stronger across consecutive losses. A flat or positive hop clears the loss streak. The separate double buzz still signals a possible speed clamp.
+
+The first hop uses takeoff to landing. Subsequent hops in the same set compare consecutive landing speeds, including the intervening ground time. A sampled rebound uses the last descent speed. Losing 30 UPS between hops and gaining 10 UPS in flight sounds like a 20 UPS loss. The glass chimes follow air gain while the strings and reed follow net speed. The Air change number and visual burst still measure the flight alone.

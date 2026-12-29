@@ -32,7 +32,7 @@ class Feedback(unittest.TestCase):
             a.add(State(i*.08,z==0,x,0,z,0,0,0,10,250,10,0))
             a.add(a.prev)
         self.assertEqual(a.events,[30,0])
-        self.assertEqual(a.cues,[None,30,None,0])
+        self.assertEqual(a.cues,[None,(30,30),None,(0,-15)])
 
     def test_screen_edges(self):
         for sign in (-1,1):
@@ -96,3 +96,44 @@ class CapWarning(unittest.TestCase):
         audio.cut.assert_called_once_with(.5)
         self.assertIn('Possible speed cap',panel.view(1.1)['cue'])
         self.assertNotIn('Possible speed cap',panel.view(2.4)['cue'])
+
+class SpeedLoss(unittest.TestCase):
+    def test_ground_loss_outweighs_air_gain(self):
+        from evolving import Landings
+        from goldsrc import State
+        a=Landings()
+        for i,(z,x) in enumerate([(0,260),(220,260),(-170,280),(0,280),
+                                  (210,250),(-170,260),(0,260)]+[(0,200)]*7+
+                                 [(210,200),(-170,210),(0,210)]):
+            a.add(State(i*.08,z==0,x,0,z,0,0,0,10,250,10,0))
+        self.assertEqual(a.events,[20,10,10])
+        self.assertEqual(a.cues,[None,(20,20),None,(10,-20),None,(10,10)])
+
+    def test_loss_escalates_and_resets(self):
+        from evolving import Synth
+        a=Synth()
+        a.change(-1)
+        first=a.loss_strength
+        samples=[]
+        for i in range(480):
+            a.age=.04+i/24000
+            samples.append(a.loss_sound())
+        self.assertGreater(max(map(abs,samples)),.22)
+        a.change(-1)
+        self.assertGreater(a.loss_strength,first)
+        self.assertEqual(a.instrument.streak,0)
+        a.change(1)
+        self.assertEqual(a.losses,0)
+        a.change(-1)
+        a.age=2
+        a.change(-1)
+        self.assertEqual(a.losses,1)
+
+    def test_independent_parts(self):
+        from evolving import Synth
+        a=Synth()
+        a.change(10,-20)
+        self.assertGreater(a.target,0)
+        self.assertEqual(a.losses,1)
+        self.assertEqual(a.instrument.streak,0)
+        self.assertTrue(any(a.block(1)))
