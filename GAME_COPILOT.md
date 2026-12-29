@@ -97,7 +97,7 @@ The voice session remembers the last possible cap and count. Ask “Why did my s
 
 The overlay synthesizes a continuous tone during a chain. Each detected landing updates the tone without resetting oscillator phase. Horizontal speed gains raise and brighten it, losses bend it downward into a growl, and a flat jump still has an audible pulse. After a pause the tone fades away. F2 cycles sound level (default 75 percent), F3 cycles visuals (default 100 percent). Both include off. Persistent settings are CS_FX_VOLUME and CS_FX_VISUAL from 0 to 1. These keys still reach the game.
 
-Chord intensity and animation reach respond to speed changes up to 60 UPS in either direction. Net gains trigger distant fireworks. The crosshair remains clear. Relative speed changes are not technique grades.
+Chord intensity and animation reach respond to speed changes up to 60 UPS in either direction. A qualifying gain can trigger a translucent burst across the crosshair. Relative speed changes are not technique grades.
 
 Effects use the fresh demo stream, including estimated rebounds when the recorded frames skip ground contact or a jump button. At a rebound, speed is sampled from the last descending frame. This is more permissive than confirmed hop stats. Missed frames, falls, ramps and server movement plugins can affect detection. Buffered landings play in order with at least 130 ms between changes. Visuals show the latest result. F6 or leaving CS mutes the stream and clears pending changes. Audio uses Windows waveOut and does not need voice or an API key.
 
@@ -143,7 +143,7 @@ The first hop uses takeoff to landing. Subsequent hops in the same set compare c
 
 The centered HUD reserves an unmarked circle around the crosshair. At 1080p and default zoom it is about 456 pixels across. Speed and the direction dial sit above it, stats flank it and the mouse timing trace sits below it. The recap leaves these positions fixed. F10 still cycles through the compact corner layouts.
 
-On a positive net hop, six staggered silver fireworks slowly expand and dissolve over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. Trails use a separate 10% opacity layer with progressively sparser pixels. Up to four bursts overlap, spaced at least 1.2 seconds apart to allow each to fade. F3 scales or disables them. A flat or losing landing cancels the celebration.
+On a positive net hop, one large silver firework expands from the crosshair and dissolves over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. Trails use a separate 10% opacity layer with progressively sparser pixels. Bursts are spaced at least six seconds apart and never overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
 
 Three consecutive net gains start translucent green code rain around the crosshair. Each further gain adds streams up to nine consecutive gains. A flat or losing hop resets the streak. The rain ends when the recap opens. F3 also controls the rain.
 

@@ -41,7 +41,8 @@ class Dashboard:
     def reset(self):
         self.effect=None
         self.issue=None
-        self.fire=deque(maxlen=4)
+        self.fire=deque(maxlen=1)
+        self.next_fire=0
         self.cap=None
         self.completed=None
         self.saved_score=None
@@ -55,6 +56,13 @@ class Dashboard:
         self.updated=self.landed=self.modeled=-100
         self.chain=0
         self.keys=()
+
+    def burst(self,now,net):
+        if net<=0:
+            self.fire.clear()
+        elif now>=self.next_fire:
+            self.fire.append((now,net))
+            self.next_fire=now+6
 
     def inputs(self,t,keys,x,y,w):
         if ((self.jump=='up' and w>0) or (self.jump=='down' and w<0) or
@@ -356,7 +364,7 @@ def render(messages):
         if fire:
             sparks.delete('all')
             for at,net in fire:
-                hop_fx.fireworks(sparks,r-l,b-t,190*s,net,last-at,data['intensity'],int(at*1000))
+                hop_fx.fireworks(sparks,r-l,b-t,net,last-at,data['intensity'],int(at*1000))
             if fx_rect!=rect:
                 mist.geometry(f'{r-l}x{b-t}')
                 mist.update_idletasks()
@@ -395,12 +403,7 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if tracker and tracker.cues:
             for cue in tracker.cues:
                 if cue is not None:
-                    if cue[1]>0:
-                        # Space launches so a fast chain cannot evict a fading burst.
-                        if not panel.fire or now-panel.fire[-1][0]>=hop_fx.FIRE_TIME/panel.fire.maxlen:
-                            panel.fire.append((now,cue[1]))
-                    else:
-                        panel.fire.clear()
+                    panel.burst(now,cue[1])
             if audio:
                 for cue in tracker.cues:
                     audio.play(cue,volume)

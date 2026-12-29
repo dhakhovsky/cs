@@ -139,23 +139,21 @@ class SpeedLoss(unittest.TestCase):
         self.assertTrue(any(a.block(1)))
 
 class Fireworks(unittest.TestCase):
-    def test_screen_and_clearance(self):
+    def test_single_centered_bloom(self):
         canvas=Mock()
-        for age in (.04,.16,.35,.58):
-            fx.fireworks(canvas,1920,1080,228,36,age,1,123)
+        fx.fireworks(canvas,1920,1080,36,.1,1,123)
+        for call in canvas.create_line.call_args_list:
+            self.assertEqual(call.args[:2],(960,540))
+        canvas.reset_mock()
+        fx.fireworks(canvas,1920,1080,36,2.9,1,123)
         calls=canvas.create_line.call_args_list
-        self.assertGreater(len(calls),100)
         self.assertTrue(any(c.args[0]<300 for c in calls))
         self.assertTrue(any(c.args[0]>1620 for c in calls))
-        for c in calls:
-            x,y,a,b=c.args
-            for f in (0,.5,1):
-                self.assertGreater((x+(a-x)*f-960)**2+(y+(b-y)*f-540)**2,228**2)
 
     def test_no_burst(self):
         for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,4.81,1)]:
             c=Mock()
-            fx.fireworks(c,1280,720,120,delta,age,level,3)
+            fx.fireworks(c,1280,720,delta,age,level,3)
             c.create_line.assert_not_called()
 
 class StreakRain(unittest.TestCase):
@@ -187,11 +185,16 @@ class LongFade(unittest.TestCase):
     def test_overlap_and_decay(self):
         p=Dashboard()
         p.report(1,dict(peak_speed=300,last_speed=280,hops=[]))
-        p.fire.extend([(1,20),(1.5,30)])
-        self.assertEqual(len(p.view(2.6)['fire']),2)
-        self.assertEqual(p.view(5.95)['fire'],[(1.5,30)])
+        p.burst(1,20)
+        p.burst(1.5,30)
+        self.assertEqual(p.view(2.6)['fire'],[(1,20)])
+        self.assertFalse(p.view(5.95)['fire'])
+        p.burst(6,20)
+        self.assertFalse(p.view(6)['fire'])
+        p.burst(7,30)
+        self.assertEqual(p.view(7)['fire'],[(7,30)])
         c=Mock()
-        fx.fireworks(c,1920,1080,228,30,3.8,1,123)
+        fx.fireworks(c,1920,1080,30,3.8,1,123)
         self.assertTrue(c.create_line.called)
         self.assertTrue(all(call.kwargs['stipple']=='gray12' for call in c.create_line.call_args_list))
 
@@ -199,7 +202,7 @@ class LongFade(unittest.TestCase):
         self.assertLess(fx.bloom(.1),.04)
         self.assertAlmostEqual(fx.bloom(.5),.5)
         c=Mock()
-        fx.fireworks(c,1920,1080,228,30,1.3,1,123)
+        fx.fireworks(c,1920,1080,30,1.3,1,123)
         self.assertTrue(c.create_oval.called)
         for _,args,kw in c.method_calls:
             color=kw['fill']
@@ -213,8 +216,7 @@ class LongFade(unittest.TestCase):
         self.assertEqual(fx.glint(0,.4,4,.9),0)
         self.assertEqual(fx.glint(0,1,1,.9),0)
         c=Mock()
-        fx.fireworks(c,1920,1080,228,36,1.3,1,123)
+        fx.fireworks(c,1920,1080,36,1.3,1,123)
         self.assertTrue(c.create_polygon.called)
-        for call in c.create_polygon.call_args_list:
-            for x,y in zip(call.args[::2],call.args[1::2]):
-                self.assertGreater((x-960)**2+(y-540)**2,228**2)
+        self.assertTrue(any(max(call.args[::2])-min(call.args[::2])>10
+                            for call in c.create_polygon.call_args_list))

@@ -98,50 +98,45 @@ def glint(age,v,angle,lifetime):
     phase=angle+math.tau*age*(1.1+3*(lifetime-.78))
     return max(0.,math.sin(phase))**3 * min(1.,v*10,(1-v)*3)
 
-def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
-    """Staggered, transparent starbursts across the client area."""
+def fireworks(canvas,width,height,delta,age,intensity,seed):
+    """One translucent bloom expanding from the crosshair."""
     if not 0<=age<FIRE_TIME or not intensity or delta<=0:
         return
     power=strength(delta)*intensity
     rng=random.Random(seed)
     short=min(width,height)
     palette=('#cecece','#ababab','#eeeeee')
-    for j,(fx,fy) in enumerate(((.18,.36),(.82,.4),(.47,.16),(.65,.81),(.22,.79),(.91,.72))):
-        x=width*(fx+rng.uniform(-.04,.04))
-        y=height*(fy+rng.uniform(-.04,.04))
-        delay=j*.11
-        u=(age-delay)/(FIRE_TIME-delay)
-        for k in range(10+round(22*power)):
-            angle=rng.random()*math.tau
-            distance=short*(.30*intensity+.64*power)*rng.uniform(.46,1.)
-            lifetime=rng.uniform(.78,1.)
-            if not 0<=u<lifetime:
-                continue
-            v=u/lifetime
-            def point(t):
-                r=distance*bloom(t)
-                return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
-            head=point(v)
-            tail=point(max(0,v-.038))
-            # Reject the whole segment if its bounding box touches the safe disc.
-            dx=max(0,min(head[0],tail[0])-width/2,width/2-max(head[0],tail[0]))
-            dy=max(0,min(head[1],tail[1])-height/2,height/2-max(head[1],tail[1]))
-            if dx*dx+dy*dy<(clear+8)**2:
-                continue
-            w=max(1,min(6,short/900*(1+3*power)*(1-v)))
-            canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
-                               stipple='gray75' if v<.16 else 'gray50' if v<.37 else 'gray25' if v<.62 else 'gray12',tags='sparks')
-            pulse=glint(age-delay,v,angle,lifetime)
-            if pulse>.12:
-                a,b=head
-                radius=min(7.,short/1080*(4+3*power))*pulse
-                core=max(.65,radius*.24)
-                canvas.create_oval(a-core,b-core,a+core,b+core,fill=palette[2],outline='',tags='sparks')
-                if radius>2:
-                    canvas.create_polygon(a,b-radius,a+core,b-core,a+radius*.8,b,
-                                          a+core,b+core,a,b+radius,a-core,b+core,
-                                          a-radius*.8,b,a-core,b-core,
-                                          fill='#ffffff',outline='',tags='sparks')
+    x,y=width/2,height/2
+    u=age/FIRE_TIME
+    count=24+round(16*power)
+    reach=math.hypot(width,height)*(.46*intensity+.24*power)
+    rotation=rng.random()*math.tau
+    for k in range(count):
+        angle=rotation+math.tau*(k+rng.uniform(-.28,.28))/count
+        distance=reach*rng.uniform(.54,1.)
+        lifetime=rng.uniform(.78,1.)
+        if not 0<=u<lifetime:
+            continue
+        v=u/lifetime
+        def point(t):
+            r=distance*bloom(t)
+            return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
+        head=point(v)
+        tail=point(max(0,v-.065))
+        w=max(1,min(6,short/900*(1+3*power)*(1-v)))
+        canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
+                           stipple='gray75' if v<.16 else 'gray50' if v<.37 else 'gray25' if v<.62 else 'gray12',tags='sparks')
+        pulse=glint(age,v,angle,lifetime)
+        if pulse>.12:
+            a,b=head
+            radius=min(14.,short/1080*(9+5*power))*pulse
+            core=max(.65,radius*.24)
+            canvas.create_oval(a-core,b-core,a+core,b+core,fill=palette[2],outline='',tags='sparks')
+            if radius>2:
+                canvas.create_polygon(a,b-radius,a+core,b-core,a+radius*.8,b,
+                                      a+core,b+core,a,b+radius,a-core,b+core,
+                                      a-radius*.8,b,a-core,b-core,
+                                      fill='#ffffff',outline='',tags='sparks')
 
 def rain(canvas,width,height,s,streak,now,intensity):
     """Independent vertical streams in an annulus around the aim point."""
