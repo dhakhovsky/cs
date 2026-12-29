@@ -87,7 +87,11 @@ def paint(canvas,s,delta,age,intensity):
         canvas.create_text(445*s+1,y+1,text=msg,font=font,fill='#050814')
         canvas.create_text(445*s,y,text=msg,font=font,fill=colors[2])
 
-FIRE_TIME=1.9
+FIRE_TIME=4.8
+
+def bloom(t):
+    # Ease into motion, then coast through the fading tail.
+    return t*t*(3-2*t)
 
 def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
     """Staggered, transparent starbursts across the client area."""
@@ -96,26 +100,24 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
     power=strength(delta)*intensity
     rng=random.Random(seed)
     short=min(width,height)
-    palettes=(('#74ffdf','#43cfff','#efffff'),('#ffd375','#ff907d','#fff8cc'),
-              ('#ab91ff','#ff9de4','#f0eaff'))
+    palette=('#cecece','#ababab','#eeeeee')
     for j,(fx,fy) in enumerate(((.18,.36),(.82,.4),(.47,.16),(.65,.81),(.22,.79),(.91,.72))):
         x=width*(fx+rng.uniform(-.04,.04))
         y=height*(fy+rng.uniform(-.04,.04))
-        delay=j*.038
+        delay=j*.11
         u=(age-delay)/(FIRE_TIME-delay)
-        palette=palettes[(j+seed)%3]
         for k in range(10+round(22*power)):
             angle=rng.random()*math.tau
             distance=short*(.30*intensity+.64*power)*rng.uniform(.46,1.)
-            lifetime=rng.uniform(.82,1.)
+            lifetime=rng.uniform(.78,1.)
             if not 0<=u<lifetime:
                 continue
             v=u/lifetime
             def point(t):
-                r=distance*(1-(1-t)**3)
+                r=distance*bloom(t)
                 return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
             head=point(v)
-            tail=point(max(0,v-.055))
+            tail=point(max(0,v-.038))
             # Reject the whole segment if its bounding box touches the safe disc.
             dx=max(0,min(head[0],tail[0])-width/2,width/2-max(head[0],tail[0]))
             dy=max(0,min(head[1],tail[1])-height/2,height/2-max(head[1],tail[1]))
@@ -123,7 +125,7 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
                 continue
             w=max(1,min(6,short/900*(1+3*power)*(1-v)))
             canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
-                               stipple='gray75' if v<.22 else 'gray50' if v<.48 else 'gray25' if v<.73 else 'gray12',tags='sparks')
+                               stipple='gray75' if v<.16 else 'gray50' if v<.37 else 'gray25' if v<.62 else 'gray12',tags='sparks')
             if k%3==0 and v<.8:
                 a,b=head
                 canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],stipple='gray50' if v<.32 else 'gray12',outline='',tags='sparks')

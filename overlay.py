@@ -162,7 +162,7 @@ class Dashboard:
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
-        fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME] if live else []
+        fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME]
         return dict(fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
@@ -381,7 +381,9 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
             for cue in tracker.cues:
                 if cue is not None:
                     if cue[1]>0:
-                        panel.fire.append((now,cue[1]))
+                        # Space launches so a fast chain cannot evict a fading burst.
+                        if not panel.fire or now-panel.fire[-1][0]>=hop_fx.FIRE_TIME/panel.fire.maxlen:
+                            panel.fire.append((now,cue[1]))
                     else:
                         panel.fire.clear()
             if audio:
