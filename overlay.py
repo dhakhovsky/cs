@@ -299,7 +299,8 @@ def render(messages):
             continue
         left,top=x,y
         fire=data.get('fire') if data['intensity'] else None
-        if fire:
+        rain=data.get("rain",0) if data["intensity"] else 0
+        if fire or rain:
             left,top,width,height=l,t,r-l,b-t
         elif recap:
             left,width,height=l,r-l,b-y
@@ -312,12 +313,15 @@ def render(messages):
             u.SetWindowPos(hwnd,W.HWND(-1),left,top,width,height,0x50)
             previous=geometry
         draw(canvas,data,s,corner=="center")
-        if fire or recap:
+        if fire or rain or recap:
             canvas.move('all',x-left,y-top)
         if fire:
             at,net=fire
             hop_fx.fireworks(canvas,width,height,120*s,net,last-at,data['intensity'],int(at*1000))
             canvas.tag_lower('sparks')
+        if rain:
+            hop_fx.rain(canvas,width,height,s,rain,last,data['intensity'])
+            canvas.tag_lower('rain')
         if recap:
             cx=width/2
             base=height-12

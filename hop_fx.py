@@ -127,3 +127,25 @@ def fireworks(canvas,width,height,clear,delta,age,intensity,seed):
             if k%3==0 and v<.8:
                 a,b=head
                 canvas.create_oval(a-w,b-w,a+w,b+w,fill=palette[2],outline='',tags='sparks')
+
+def rain(canvas,width,height,s,streak,now,intensity):
+    """Independent vertical streams in an annulus around the aim point."""
+    if streak<3 or not intensity:
+        return
+    glyphs='01ABCDEF79<>:+*#%/='
+    colors=('#aaffda','#53eaa4','#25bd82','#168765','#13634e')
+    count=round((12+min(6,streak-3)*4)*intensity)
+    rng=random.Random(472)
+    font=('Consolas',-max(6,round(13*s)),'bold')
+    for i in range(count):
+        x=(1 if i%2 else -1)*rng.uniform(25,215)
+        speed=rng.uniform(83,161)
+        head=(now*speed+rng.uniform(0,540))%540-228
+        for k,color in enumerate(colors):
+            y=head-k*15
+            # Leave the instrument dial and lower timing trace unobstructed.
+            if x*x+y*y<137**2 or x*x+y*y>222**2 or (abs(x)<122 and abs(y)>110):
+                continue
+            glyph=glyphs[(i*3+k*7+int(now*5))%len(glyphs)]
+            canvas.create_text(width/2+x*s,height/2+y*s,text=glyph,font=font,
+                               fill=color,stipple='gray75' if k<2 else 'gray50',tags='rain')

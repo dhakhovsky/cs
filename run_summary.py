@@ -5,6 +5,7 @@ from goldsrc import penalty_check
 class Runs:
     def __init__(self):
         self.end = None
+        self.streak = 0
         self.count = self.gains = self.turns = self.matches = 0
         self.air_loss = self.transition_loss = self.peak = 0
         self.cap = None
@@ -33,12 +34,19 @@ class Runs:
 
     def land(self, end, delta, now):
         self.sample(end)
+        gained = round(end.speed - self.end.speed, 2) > 0 if self.end else delta > 0
+        self.streak = self.streak + 1 if gained else 0
         self.end = end
         self.landed = now
         self.flying = False
         self.count += 1
         self.gains += delta > 0
         self.air_loss += max(0, -delta)
+
+    def rain(self, now):
+        if self.streak < 3 or now - self.landed >= (.65 if not self.flying else 1.5):
+            return 0
+        return self.streak
 
     def view(self, now):
         if self.flying or self.count < 2 or not .65 <= now - self.landed < 7.65:

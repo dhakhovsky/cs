@@ -144,3 +144,5 @@ The first hop uses takeoff to landing. Subsequent hops in the same set compare c
 The centered HUD reserves an unmarked circle around the crosshair. At 1080p and default zoom it is about 288 pixels across. Speed and the direction dial sit above it, stats flank it and the mouse timing trace sits below it. The recap leaves these positions fixed. F10 still cycles through the compact corner layouts.
 
 On a positive net hop, six staggered fireworks spread across the game window for up to 760 ms. Bigger gains increase trail length and particle count up to +60 UPS. Trails use the HUD opacity plus a sparse pixel pattern. F3 scales or disables them. A flat or losing landing cancels the celebration.
+
+Three consecutive net gains start translucent green code rain around the crosshair. Each further gain adds streams up to nine consecutive gains. A flat or losing hop resets the streak. The rain ends when the recap opens. F3 also controls the rain.

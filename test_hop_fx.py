@@ -157,3 +157,28 @@ class Fireworks(unittest.TestCase):
             c=Mock()
             fx.fireworks(c,1280,720,120,delta,age,level,3)
             c.create_line.assert_not_called()
+
+class StreakRain(unittest.TestCase):
+    def test_net_streak(self):
+        from run_summary import Runs
+        from types import SimpleNamespace
+        r=Runs()
+        for t,speed in enumerate([250,260,270,269],1):
+            r.land(SimpleNamespace(speed=speed),10,t)
+            self.assertEqual(r.rain(t+.1),3 if t==3 else 0)
+            self.assertEqual(r.rain(t+.7),0)
+
+    def test_ring(self):
+        c=Mock()
+        fx.rain(c,1920,1080,1,2,1,1)
+        fx.rain(c,1920,1080,1,7,1,0)
+        c.create_text.assert_not_called()
+        fx.rain(c,1920,1080,1,3,1,1)
+        n=c.create_text.call_count
+        self.assertGreater(n,0)
+        c.reset_mock()
+        fx.rain(c,1920,1080,1,9,1,1)
+        self.assertGreater(c.create_text.call_count,n)
+        for call in c.create_text.call_args_list:
+            x,y=call.args
+            self.assertGreater((x-960)**2+(y-540)**2,136**2)
