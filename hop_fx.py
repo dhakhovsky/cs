@@ -84,5 +84,5 @@ def paint(canvas,s,delta,age,intensity):
         font=('Segoe UI',-round((14+8*power*decay)*s),'bold')
         msg=f'{delta:+.1f} UPS'
         y=(18+7*u)*s
-        canvas.create_text(320*s+1,y+1,text=msg,font=font,fill='#050814')
-        canvas.create_text(320*s,y,text=msg,font=font,fill=colors[2])
+        canvas.create_text(445*s+1,y+1,text=msg,font=font,fill='#050814')
+        canvas.create_text(445*s,y,text=msg,font=font,fill=colors[2])

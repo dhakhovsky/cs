@@ -9,6 +9,7 @@ import sys
 import queue
 import hop_fx
 import evolving
+import steering
 import time
 from game_copilot import Windows, KEYS
 from goldsrc import LiveDemo
@@ -40,6 +41,7 @@ class Dashboard:
         self.completed=None
         self.saved_score=None
         self.last_progress=0
+        self.steering=steering.Steering()
         self.mouse=deque()
         self.gains=deque(maxlen=8)
         self.latest=self.last_hop=self.last_model=None
@@ -48,6 +50,7 @@ class Dashboard:
         self.keys=()
 
     def inputs(self,t,keys,x,y,w):
+        self.steering.add(t,keys,x,y)
         self.keys=keys
         self.mouse.append((t,x,y,w))
         while self.mouse and self.mouse[0][0]<t-.12:
@@ -146,7 +149,7 @@ class Dashboard:
         effect=None
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
-        return dict(effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        return dict(steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():
@@ -172,8 +175,8 @@ def draw(canvas,data,s):
             value,color=metrics[name]
             label(x,y,name,TEXT,13)
             label(x,y+21,value,color,size)
-    stat('Speed',320,37,23)
-    stat('Air change',320,224)
+    stat('Speed',320,10,19)
+    stat('Air change',526,247)
     for x,names in [(114,['Air A/D · 2s','Input / ideal','Ground before']),
                     (526,['Chain / best','Session peak'])]:
         for i,name in enumerate(names):
@@ -188,17 +191,13 @@ def draw(canvas,data,s):
                                     fill=GREEN if v>=0 else RED,outline='')
     elif data['source']=='INPUT ONLY':
         label(526,216,'Record a fresh gc_ demo',TEXT,12)
-    for i,k in enumerate('WASD'):
-        on=k in data['keys']
-        label(275+i*30,92,k,GREEN if on else MUTED,23 if on else 18)
-    x,y,w=data['mouse']
-    direction=('←' if x<0 else '→' if x>0 else '·')+(' ↑' if y<0 else ' ↓' if y>0 else '')
-    label(268,198,direction,TEXT,19)
-    label(363,198,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·')
-    label(320,278,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,16)
     if data.get('effect') and not data.get('opacity_hint'):
         at,delta=data['effect']
         hop_fx.paint(canvas,s,delta,time.monotonic()-at,data.get('intensity',1))
+    steering.paint(canvas,label,s,data['steer'],data['keys'])
+    w=data['mouse'][2]
+    label(400,107,'Wheel ↑' if w>0 else 'Wheel ↓' if w<0 else 'Wheel ·',TEXT,11)
+    label(320,286,data['cue'],RED if data['cue'].startswith(('Lost speed','Possible speed cap')) else GREEN,15)
     if data.get('opacity_hint'):
         label(320,304,data['opacity_hint'],TEXT,13)
 
@@ -364,6 +363,7 @@ def run():
                 panel.effect=None
                 panel.keys=()
                 panel.mouse.clear()
+                panel.steering=steering.Steering()
                 panel.updated=-100
                 demo.pause()
                 refresh=read=0
@@ -383,6 +383,7 @@ def run():
                         row=dict(at=now,visible=active)
                         if active:
                             row.update(view,corner=corner)
+                            row['steer']={k:v for k,v in view['steer'].items() if k!='history'}
                             if view['source']=='DEMO + INPUT':
                                 r=panel.latest
                                 row.update(demo=demo.path.name,demo_ms=r.get('demo_ms'),
@@ -391,7 +392,7 @@ def run():
                         print('HUD:'+json.dumps(row,separators=(',',':')),flush=True)
                 except queue.Full:
                     pass
-                refresh=now+(.025 if active and view.get('effect') else .05 if active else .15)
+                refresh=now+(.02 if active else .15)
             time.sleep(.008 if active else .035)
         raise RuntimeError('Overlay display closed. Check Python tkinter and HUD settings.')
     finally:

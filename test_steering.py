@@ -1,0 +1,38 @@
+import unittest
+from steering import Steering,paint
+from unittest.mock import Mock
+
+class LiveMovement(unittest.TestCase):
+    def test_angles_and_pairing(self):
+        for keys,x,y,deg,state in [('A',-10,-10,135,'MATCH'),('D',10,10,-45,'MATCH'),
+            ('A',10,0,0,'OPPOSITE'),('D',-10,0,180,'OPPOSITE'),('',10,0,0,'NO KEY'),
+            ('AD',5,0,0,'BOTH KEYS'),('A',0,5,-90,'NO TURN'),('',0,0,None,'IDLE')]:
+            a=Steering()
+            a.add(0,keys,x,y)
+            r=a.view(0)
+            self.assertEqual((r['angle'],r['state']),(deg,state))
+            canvas=Mock()
+            paint(canvas,Mock(),1,r,keys)
+            for line in canvas.create_line.call_args_list:
+                for x,y in zip(line.args[::2],line.args[1::2]):
+                    self.assertFalse(abs(x-320)<100 and abs(y-160)<30)
+
+    def test_order(self):
+        for key_t,mouse_t in [(.08,.12),(.12,.08),(.08,.08)]:
+            a=Steering()
+            for i in range(20):
+                t=i*.01
+                a.add(t,'A' if t<key_t else 'D',-10 if t<mouse_t else 10,0)
+            r=a.view(t)
+            self.assertEqual(r['mouse_after_key_ms'],round((mouse_t-key_t)*1000))
+            self.assertEqual(r['state'],'MATCH')
+            self.assertEqual(any(k!=m for slot,k,m in r['history']),key_t!=mouse_t)
+            a.add(2,(),0,0)
+            self.assertIsNone(a.view(2)['mouse_after_key_ms'])
+            self.assertEqual(a.view(2)['state'],'IDLE')
+
+    def test_pause_is_not_lag(self):
+        a=Steering()
+        a.add(0,'A',-10,0)
+        a.add(1,'D',10,0)
+        self.assertIsNone(a.view(1)['mouse_after_key_ms'])

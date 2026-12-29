@@ -106,3 +106,11 @@ Effects use the fresh demo stream, including estimated rebounds when the recorde
 A descending double buzz briefly lowers the evolving hop sound. The HUD shows Possible speed cap and measured before/after UPS for 1.2 seconds. F2 controls both sounds. Requires fresh demo telemetry. The alert is independent of normal hop scoring.
 
 At default settings the detector requires speed over 300 UPS followed by 235–245 UPS at a launch, within 55 ms and with nearly unchanged direction. On sparse demos a strong upward impulse can substitute for a missing jump bit. A change from fast descent to strong upward velocity may substitute for an omitted ground frame. These are estimates. Crossing 300 in the air alone never triggers it. Different weapon limits, server settings and collisions may cause misses or false positives.
+
+### Live mouse and strafe display
+
+The arrow above the crosshair follows raw mouse motion. A and D sit to either side. LEFT 15° ↑ means moving left and 15 degrees above horizontal. Horizontal is 0 degrees in either direction. This measures physical mouse direction over roughly 40 ms, not CS yaw, the angle of travel or the ideal acceleration angle.
+
+Green MATCH means A with left or D with right. Red OPPOSITE means the key and horizontal motion disagree. Amber distinguishes both keys down, a turn with no strafe key, or a key without a clear turn. The display uses at least two counts of horizontal movement. Live input includes the ground and works without recording a demo.
+
+The KEY and MOUSE strips show the last second, newest on the right. Upper marks mean left and lower marks mean right. A red segment shows a disagreement. On paired reversals within 250 ms, KEY FIRST means the key switched before the mouse. MOUSE FIRST means the reverse. Timings are estimates from input polling and smoothing. The last comparison stays visible for 1.25 seconds. The Air A/D percentage still uses only eligible airborne demo samples.
