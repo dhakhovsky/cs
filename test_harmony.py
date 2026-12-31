@@ -40,10 +40,10 @@ class MusicalHud(unittest.TestCase):
         for _ in range(182):a.block(.75)
         self.assertFalse(any(a.block(.75)))
 
-    def test_glass_and_room(self):
+    def test_warm_lift_and_room(self):
         a=Synth()
         a.instrument.sparkle(True)
-        notes=list(a.instrument.notes)[::2]
+        notes=list(a.instrument.notes)
         self.assertTrue(notes[0][0]<notes[1][0]<notes[2][0])
         self.assertTrue(any(a.block(.8)))
         for _ in range(18):
@@ -59,7 +59,7 @@ class MusicalHud(unittest.TestCase):
         a=Synth()
         a.change(20)
         self.assertTrue(a.instrument.space.voices)
-        notes=list(a.instrument.notes)[-7::2][:3]
+        notes=list(a.instrument.notes)[-4:-1]
         self.assertTrue(notes[0][0]>notes[1][0]>notes[2][0])
 
     def test_strafe_image(self):
@@ -123,3 +123,15 @@ class MusicalHud(unittest.TestCase):
         self.assertGreater(energy(36000),1e-7)
         self.assertLess(energy(72000),energy(36000))
         self.assertEqual(samples[-1],(0.,0.))
+
+    def test_string_phrase_continues_across_inputs(self):
+        from score import Atmosphere
+        bed=Atmosphere()
+        for i in range(60):
+            bed.touch(1,1)
+            bed.mix(bytes(480*4),.75,False)
+        self.assertGreater(bed.cursor,2)
+        self.assertGreater(len(bed.voices),3)
+        a=Instrument()
+        a.sparkle(True)
+        self.assertLess(max(n[0] for n in a.notes)*24000/4096,440)

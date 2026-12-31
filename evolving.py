@@ -1,7 +1,6 @@
 """Continuous phase, smoothed pitch and timbre for successive sampled hops."""
 import ctypes as C
 import math
-import random
 import threading
 import time
 from array import array
@@ -64,8 +63,7 @@ class Landings:
 
 class Synth:
     def __init__(self):
-        self.phase=self.mod=self.tone=self.level=self.noise=0.
-        self.random=random.Random(23)
+        self.phase=self.mod=self.tone=self.level=0.
         self.instrument=Instrument()
         self.age=10.
         self.target=0.
@@ -129,14 +127,12 @@ class Synth:
             hz=146.832+min(0,tone)*55
             self.phase=(self.phase+math.tau*hz/RATE)%math.tau
             self.mod=(self.mod+math.tau*(4+29*max(-tone,0))/RATE)%math.tau
-            self.noise=.8*self.noise+.2*self.random.uniform(-1,1)
             p=self.phase
             dark=max(0,-tone)
             bright=max(0,tone)
             voice=math.sin(p+dark*1.45*math.sin(self.mod)+.1*math.sin(self.mod))
             voice+=bright*(.42*math.sin(2*p)+.21*math.sin(4*p))
-            voice+=dark*(.46*math.sin(3*p+self.mod)+.48*self.noise)
-            voice+=attack*.27*self.noise
+            voice+=dark*(.46*math.sin(3*p+self.mod))
             # The evolving undercurrent recedes beneath the played chord.
             body=self.level*(.18+.74*dark)*voice
             if self.losses and self.age<.32:

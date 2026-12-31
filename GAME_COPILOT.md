@@ -119,7 +119,7 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 Press A and move left, or D and move right, to play the next note. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
 
-Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Clean gains introduce stereo electric piano and brushed percussion timed to recent hops. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a bell. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
+Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Clean gains introduce stereo electric piano and soft wood accents timed to recent hops. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a lower chord tone. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
 
 ### After a set
 
@@ -129,7 +129,7 @@ The strip counts flights that gained speed, shows the sampled peak and computes 
 
 ### Stereo jump cues
 
-A detected takeoff scatters three rising glass notes. A landing answers with descending chimes, a warm impact and a slow stereo string swell. Speed gain brightens the landing. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
+A detected takeoff plays three warm rising notes. A landing answers with descending notes, a warm impact and a slow stereo string swell. Speed gain brightens the landing. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
 
 The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, with 60% default opacity. Page Up and Page Down adjust transparency. Home and End change size.
 
@@ -137,7 +137,7 @@ The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, w
 
 Listen for a centered falling reed tone over quieter chimes. It sounds on each net loss, deepens with the size of the drop and grows stronger across consecutive losses. A flat or positive hop clears the loss streak. The separate double buzz still signals a possible speed clamp.
 
-The first hop uses takeoff to landing. Subsequent hops in the same set compare consecutive landing speeds, including the intervening ground time. A sampled rebound uses the last descent speed. Losing 30 UPS between hops and gaining 10 UPS in flight sounds like a 20 UPS loss. The glass chimes follow air gain while the strings and reed follow net speed. The Air change number still measures the flight alone.
+The first hop uses takeoff to landing. Subsequent hops in the same set compare consecutive landing speeds, including the intervening ground time. A sampled rebound uses the last descent speed. Losing 30 UPS between hops and gaining 10 UPS in flight sounds like a 20 UPS loss. The rising and falling notes follow air gain while the strings and reed follow net speed. The Air change number still measures the flight alone.
 
 ### Clear crosshair
 
@@ -167,9 +167,9 @@ The GPU draws one burst with 1,536 particles, smooth jump illumination, a short 
 
 The source line ends in DX11 for the hardware path or TK for the fallback. Both use slanted vector numerals with a slashed zero, smaller units and spaced captions. DX11 additionally filters glyph coverage at 16 points per pixel and blends a soft shadow. A missing rain reading now defaults to zero.
 
-Matched left strafes play a lower wooden note. Right strafes answer with a brighter crystal tone. Each has a quieter echo on the opposite side. A clean gain opens a pair of airy sustained voices behind the strings. F2 adjusts the complete mix.
+Matched left strafes play a lower wooden note. Right strafes answer with a muted piano tone. Each has a quieter echo on the opposite side. A clean gain opens a pair of airy sustained voices behind the strings. F2 adjusts the complete mix.
 
-The atmospheric layer starts on a gesture or jump, sustains low D under shifting chords and adds stereo air. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.
+The atmospheric layer starts on a gesture or jump, plays a continuous legato viola melody supported by lower strings and cello. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.
 
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between musical inputs after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 

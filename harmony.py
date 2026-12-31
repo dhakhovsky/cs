@@ -130,20 +130,18 @@ class Instrument:
             n=self.melody[self.cursor]
             self.cursor=(self.cursor+1)%len(self.melody)
             self.space.band.strafe(n,side)
-            self.pluck(n,.074,.49,bright=.28 if side==1 else .16)
-            self.pluck(n+12,.033,.36,.078)
+            self.pluck(n-12,.045,.49,bright=.08)
         else:
             self.pluck(50,.17,.1,bright=.04)
     def sparkle(self,lift,delta=0):
         chord=voicing(self.step if lift else max(0,self.step-1))
         tones=chord[1:4] if lift else chord[1:4][::-1]
-        gain=.095 if lift else .085+.04*max(-1,min(1,delta/60))
+        gain=.076 if lift else .067+.025*max(-1,min(1,delta/60))
         for j,n in enumerate(tones):
-            delay=(0,.032,.079)[j]
-            self.pluck(n+24,gain*(1-.17*j),.28,delay,.32)
-            self.pluck(n+36.08,gain*.21,.145,delay+.009,.07)
+            delay=(0,.046,.098)[j]
+            self.pluck(n,gain*(1-.17*j),.36,delay,.08)
         if not lift:
-            self.pluck(chord[0]+12,.31,.19,bright=.33)
+            self.pluck(chord[0]+12,.16,.24,bright=.11)
 
     def landing(self,delta,interval=.54):
         chord=voicing(self.step)
@@ -156,9 +154,9 @@ class Instrument:
         if delta>0:
             count=4 if self.streak>=3 or delta>=30 else 3
             for i,n in enumerate(chord[1:1+count]):
-                self.pluck(n,.12+.07*power,.94,.018*i,.18)
+                self.pluck(n,.075+.045*power,.94,.018*i,.18)
             if self.streak>=3:
-                self.pluck(chord[-1]+12,.11,.68,.105,.31)
+                self.pluck(chord[0]+12,.12,.68,.105,.10)
         elif delta<0:
             self.pluck(chord[0]+7,.18,.54,.018,.4)
             self.pluck(chord[0]-.15,.12*power,.7,.035,.55)
