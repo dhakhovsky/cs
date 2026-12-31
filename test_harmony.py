@@ -37,7 +37,7 @@ class MusicalHud(unittest.TestCase):
             if i==40:a.cut()
             peak=max(peak,max(map(abs,array('h',a.block(1)))))
         self.assertTrue(4000<peak<32767)
-        for _ in range(182):a.block(.75)
+        for _ in range(232):a.block(.75)
         self.assertFalse(any(a.block(.75)))
 
     def test_warm_lift_and_room(self):
@@ -51,7 +51,7 @@ class MusicalHud(unittest.TestCase):
         tail=array('h',a.block(.8))
         self.assertTrue(any(tail))
         self.assertNotEqual(tail[::2],tail[1::2])
-        for _ in range(162):
+        for _ in range(212):
             a.block(.8)
         self.assertFalse(any(a.block(.8)))
 
@@ -137,3 +137,21 @@ class MusicalHud(unittest.TestCase):
         self.assertFalse(player.space.voices)
         for _ in range(100):
             self.assertFalse(any(l or r for l,r in player.space.render([0.]*480)))
+
+    def test_pad_only_sustains_triggered_notes(self):
+        from harmony import TrancePad,RATE
+        pad=TrancePad()
+        def block(n):
+            left,right=[0.]*n,[0.]*n
+            pad.mix(left,right)
+            return left
+        self.assertFalse(any(block(480)))
+        pad.enter((53,57,60),.54)
+        self.assertFalse(any(block(2400)))
+        block(RATE)
+        self.assertTrue(any(block(480)))
+        pad.enter((60,57,53),.5)
+        block(RATE)
+        self.assertEqual([p[0] for p in pad.parts],[60,57,53])
+        block(3*RATE)
+        self.assertFalse(any(block(480)))

@@ -95,6 +95,7 @@ def warm_notes():
     for notes in CHORDS:
         for n in notes[1:4]:
             response(n)
+            pad_tone(n)
     player=Instrument()
     for step in range(2*len(CHORDS)):
         for delta in (-1,0,35):
@@ -123,7 +124,7 @@ class Instrument:
         self.cursor=0
         self.streak=0
     def pluck(self,midi,level,length,delay=0,bright=.2):
-        self.space.remaining=int(3.6*RATE)
+        self.space.remaining=max(self.space.remaining,int(3.6*RATE))
         step=SIZE*440*2**((midi-69)/12)/RATE
         self.notes.append([step,level,round(length*RATE),-round(delay*RATE),bright])
     def gesture(self,event):
@@ -145,6 +146,8 @@ class Instrument:
             delay=(0,.046,.098)[j]
             self.pluck(n,gain*(1-.17*j),.36,delay,.08)
             self.space.follow(n,gain*.24,delay)
+        self.space.pad.enter(tones,self.space.band.beat)
+        self.space.remaining=int(4.6*RATE)
         if not lift:
             self.pluck(chord[0]+12,.16,.24,bright=.11)
 
@@ -193,9 +196,79 @@ def halo(canvas,s,event,age,intensity):
                            (x+dx*far)*s,(y+dy*far*.7)*s,
                            fill=hue,width=max(1,3*s*(1-u)*intensity))
 
-# Bowed timbre with a soft high-frequency rolloff. Detune each stereo pair.
-BOW=tuple(.55*SINE[i]+.25*SINE[2*i%SIZE]+.13*SINE[3*i%SIZE]
-          +.07*SINE[5*i%SIZE]+.04*SINE[7*i%SIZE] for i in range(SIZE))
+# Band-limited saw layers. The brighter harmonics open behind the lead.
+def saw(first,last):
+    return tuple(sum(SINE[(k*i)&4095]/k for k in range(first,last)) for i in range(SIZE))
+
+WARM=saw(1,4)
+AIR=saw(4,15)
+
+@lru_cache(32)
+def pad_tone(note):
+    """Stereo unison with a slow filter sweep, without a sequencer."""
+    step=SIZE*440*2**((note-69)/12)/RATE
+    left,right=array('f'),array('f')
+    for i in range(3*RATE):
+        t=i/RATE
+        phase=i*step
+        width=phase*.0036+31*math.sin(3*t)
+        lo=int(phase-width)&4095
+        hi=int(phase+width+197)&4095
+        mid=int(phase+63*math.sin(4.5*t))&4095
+        sheen=.06+.72*math.sin(math.pi*min(1,t/2.45))**2
+        center=.28*SINE[mid]
+        left.append(center+.52*WARM[lo]+.18*WARM[hi]+sheen*AIR[lo])
+        right.append(center+.52*WARM[hi]+.18*WARM[lo]+sheen*AIR[hi])
+    return left,right
+
+class TrancePad:
+    """Stretch only the three notes just played. New jumps release older swells."""
+    def __init__(self):
+        self.parts=[]
+        self.beat=.54
+        self.pulse=0.
+
+    def enter(self,tones,beat):
+        self.beat=beat
+        for part in self.parts:
+            if part[2] is None:
+                part[2]=0
+        for n,delay in zip(tones,(.115,.163,.215)):
+            self.parts.append([n,-round(delay*RATE),None])
+
+    def mix(self,left,right):
+        if not self.parts:
+            return
+        # Update envelopes in short ramps to keep the speech and input threads free.
+        for base in range(0,len(left),64):
+            count=min(64,len(left)-base)
+            def pump(offset):
+                phase=self.pulse+offset/(RATE*self.beat)
+                return .86-.14*math.cos(math.tau*phase)
+            for part in self.parts:
+                note,pos,release=part
+                if pos+count<=0 or pos>=3*RATE:
+                    continue
+                a,b=pad_tone(note)
+                def level(offset):
+                    t=max(0,(pos+offset)/RATE)
+                    attack=min(1,t/.32)
+                    tail=max(0,min(1,(3-t)/1.85))
+                    cross=1 if release is None else max(0,1-(release+offset)/(.95*RATE))
+                    return .038*attack*tail*cross*cross*(3-2*cross)*pump(offset)
+                gain=level(0)
+                slope=(level(count)-gain)/count
+                for j in range(max(0,-pos),min(count,len(a)-pos)):
+                    g=gain+slope*j
+                    left[base+j]+=a[pos+j]*g
+                    right[base+j]+=b[pos+j]*g
+            self.pulse=(self.pulse+count/(RATE*self.beat))%1
+            for part in self.parts:
+                part[1]+=count
+                if part[2] is not None:
+                    part[2]+=count
+        self.parts=[p for p in self.parts if p[1]<3*RATE and
+                    (p[2] is None or p[2]<.95*RATE)]
 
 # Unison echoes. Identical timing for every pitch preserves the player's rhythm.
 # delay, attack, duration, stereo pan, relative level, harmonic weights
@@ -223,6 +296,7 @@ def response(note):
 class Space:
     def __init__(self):
         self.band=Ensemble()
+        self.pad=TrancePad()
         self.voices=deque(maxlen=36)
         self.lines=[deque([0.]*n) for n in (743,953,1171,1481)]
         self.remaining=0
@@ -246,6 +320,7 @@ class Space:
                 right[i]+=gain*r[pos+i]
             if pos+n<len(l):
                 self.voices.append((pos+n,note,gain))
+        self.pad.mix(left,right)
         self.band.mix(left,right)
         # Early reflections scatter the attack. A damped feedback network
         # sustains the hall while the separate cross-delay alternates ears.

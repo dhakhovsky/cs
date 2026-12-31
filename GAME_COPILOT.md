@@ -130,6 +130,7 @@ The strip counts flights that gained speed, shows the sampled peak and computes 
 ### Stereo jump cues
 
 A detected takeoff plays three warm rising notes. A landing answers with descending notes, a warm impact and a slow stereo string swell. Speed gain brightens the landing. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
+Each jump phrase blooms into a quieter stereo trance chord using the same three pitches. The old chord fades smoothly into the next over 950 ms. After the final jump the chord and its reverb drift into silence.
 
 The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, with 60% default opacity. Page Up and Page Down adjust transparency. Home and End change size.
 
