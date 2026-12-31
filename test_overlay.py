@@ -287,3 +287,12 @@ class JumpPulse(unittest.TestCase):
         for call in c.create_oval.call_args_list:
             self.assertLessEqual(call.args[2]-320,31)
         self.assertFalse(any('Wheel' in call.kwargs['text'] for call in c.create_text.call_args_list))
+
+class RendererRecovery(unittest.TestCase):
+    def test_only_stalled_visible_gpu_falls_back(self):
+        from overlay import stalled
+        self.assertTrue(stalled(True,True,10,1,6))
+        self.assertFalse(stalled(True,True,10,9,1))
+        self.assertFalse(stalled(True,True,10,1,9))
+        self.assertFalse(stalled(True,False,10,1,1))
+        self.assertFalse(stalled(False,True,10,1,1))

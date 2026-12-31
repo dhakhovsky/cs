@@ -64,23 +64,23 @@ class Ensemble:
     def strafe(self,n,side):
         # A woody lower note on the left, a muted piano reply on the right.
         voice,pitch=('wood',n-12) if side<0 else ('felt',n-12)
-        self.strike(voice,pitch,.105,.54*side)
-        self.strike(voice,pitch,.023,-.62*side,.375*self.beat)
+        self.strike(voice,pitch,.156,.41*side)
+        self.strike(voice,pitch,.034,-.62*side,.375*self.beat)
 
     def landing(self,step,delta,streak,interval):
         if .32<interval<.85:
             self.beat=.7*self.beat+.3*interval
         notes=chord(step)
         self.strike('kick',0,.19 if step%2==0 else .12)
-        self.strike('bass',notes[0],.22 if delta>=0 else .115)
+        self.strike('bass',notes[0],.155 if delta>=0 else .09)
         if delta<=0:
             return
-        self.strike('air',notes[2],.095,-.66,.024)
-        self.strike('air',notes[4],.082,.66,.071)
+        self.strike('air',notes[2],.032,-.66,.024)
+        self.strike('air',notes[4],.027,.66,.071)
         # The downbeat follows real landings. Offbeats answer in alternating ears.
         pattern=((1,3,4),(2,4,3),(3,2,4),(4,3,2))[step%4]
         for j,index in enumerate(pattern[:min(streak,3)]):
-            self.strike('felt',notes[index],.082-.017*j,
+            self.strike('felt',notes[index],.050-.011*j,
                         (-1)**(j+step)*.43,self.beat*(.23,.52,.76)[j])
         if streak>=2:
             self.strike('wood',notes[1],.055,.4*(-1)**step,self.beat*.5)
@@ -105,6 +105,13 @@ MELODY=((2,1.5),(3,.5),(4,1),(2,1),(1,.75),(2,.75),(3,1.5),(1,1),
 WAVE=tuple(sum(a*sin(tau*k*i/4096) for k,a in enumerate(
     (0,.72,.29,.18,.10,.056,.036,.018,.012))) for i in range(4096))
 
+def table(weights):
+    return tuple(sum(a*sin(tau*k*i/4096) for k,a in enumerate(weights,1)) for i in range(4096))
+
+# Different spectral envelopes for the upper line, inner voice and bass.
+TIMBRES=(WAVE,table((.76,.14,.25,.045,.09)),table((.68,.41,.22,.08,.03)),
+         table((.81,.24,.08,.02)))
+
 class Atmosphere:
     """Overlapping viola and cello notes with independent bows and vibrato."""
     def __init__(self):
@@ -113,19 +120,47 @@ class Atmosphere:
         self.voices=[]
         self.notes=CHORDS[0]
         self.streak=0
+        self.motif=deque(maxlen=4)
+        self.onset=0
+        self.last_inner=50
 
-    def touch(self,step,streak):
+    def touch(self,step,streak,lead=None):
         if not self.remaining:
             self.cursor=step%len(MELODY)
             self.until=0
             self.voices.clear()
+            self.motif.clear()
         self.notes=chord(max(0,step-1))
         self.streak=streak
+        if lead is not None:
+            self.motif.append(lead)
+            self.onset=int(.115*RATE)
         self.remaining=5*RATE
 
-    def bow(self,note,length,level,pan):
+    def bow(self,note,length,level,pan,part=0,delay=0):
         increment=4096*440*2**((note-69)/12)/RATE
-        self.voices.append([increment,0,int(length*RATE),level,pan])
+        self.voices.append([increment,-round(delay*RATE),int(length*RATE),level,pan,part])
+
+    def arrange(self):
+        degree,beats=MELODY[self.cursor]
+        seconds=.60*beats
+        # Answer the most recent phrase in diatonic thirds. Retain chord
+        # motion when there has been no strafe melody yet.
+        if self.motif:
+            source=self.motif[-1] if self.remaining>4.4*RATE else self.motif[self.cursor%len(self.motif)]
+            upper=source+(3 if source%12 in (2,7,9) else 4)
+        else:
+            upper=self.notes[degree]+(12 if self.notes[degree]<55 else 0)
+        candidates=[n-o for n in self.notes[1:] for o in (0,12) if 41<=n-o<=upper-4]
+        inner=min(candidates,key=lambda n:abs(n-self.last_inner)+.65*abs(upper-8-n))
+        self.last_inner=inner
+        self.bow(upper,seconds+.28,.043+.002*min(3,self.streak),-.42,0,.075)
+        self.bow(inner,seconds+.35,.036,.55,1,.014)
+        self.bow(self.notes[0],seconds+.36,.043,-.06,2)
+        if self.cursor%2:
+            self.bow(self.notes[2],.33,.037,.38,3,seconds*.53)
+        self.cursor=(self.cursor+1)%len(MELODY)
+        self.until+=round(RATE*seconds)
 
     def mix(self,pcm,volume,duck):
         if not self.remaining or not volume:
@@ -133,33 +168,33 @@ class Atmosphere:
         out=array('h',pcm)
         n=len(out)//2
         if self.until<=0:
-            degree,beats=MELODY[self.cursor]
-            seconds=.64*beats
-            self.bow(self.notes[degree]+12,seconds+.32,.115+.009*min(3,self.streak),-.32)
-            self.bow(self.notes[degree],seconds+.38,.088,.45)
-            self.bow(self.notes[0],seconds+.42,.092,.05)
-            self.cursor=(self.cursor+1)%len(MELODY)
-            self.until+=round(RATE*seconds)
+            self.arrange()
         self.until-=n
         start=self.level
         goal=min(1,self.remaining/(3*RATE))*(.18 if duck else 1.)
-        self.level+=(goal-self.level)*(.52 if duck else .12)
+        if self.onset>0:
+            goal*=.40
+            self.onset-=n
+        self.level+=(goal-self.level)*(.52 if duck else .36 if goal<self.level else .10)
         left=[0.]*n
         right=[0.]*n
         for voice in self.voices:
-            f,pos,length,level,pan=voice
+            f,pos,length,level,pan,part=voice
+            wave=TIMBRES[part]
             for k in range(0,n,32):
                 t=(pos+k)/RATE
                 vibrato=82*sin((30+pan*4)*t)*min(1,t*4)
                 end=t+32/RATE
                 slope=(82*sin((30+pan*4)*end)*min(1,end*4)-vibrato)/32
-                for i in range(k,min(n,k+32,length-pos)):
+                for i in range(max(k,-pos),min(n,k+32,length-pos)):
                     j=pos+i
                     env=min(1,j/4600,(length-j)/8000)
                     amp=level*env*env*(3-2*env)
+                    if part==3:
+                        amp=level*min(1,j/200)*(1-j/length)**3
                     phase=j*f+vibrato+(i-k)*slope
-                    left[i]+=amp*(1-pan)*WAVE[int(phase*.998)&4095]
-                    right[i]+=amp*(1+pan)*WAVE[int(phase*1.002+137)&4095]
+                    left[i]+=amp*(1-pan)*wave[int(phase*.998)&4095]
+                    right[i]+=amp*(1+pan)*wave[int(phase*1.002+137)&4095]
             voice[1]+=n
         self.voices=[v for v in self.voices if v[1]<v[2]]
         for i in range(n):

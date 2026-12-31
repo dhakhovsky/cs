@@ -135,3 +135,16 @@ class MusicalHud(unittest.TestCase):
         a=Instrument()
         a.sparkle(True)
         self.assertLess(max(n[0] for n in a.notes)*24000/4096,440)
+
+    def test_backing_tracks_lead_and_ducks(self):
+        from score import Atmosphere
+        pitches=[]
+        for key in (50,65):
+            bed=Atmosphere()
+            bed.level=1.
+            bed.touch(1,2,key)
+            bed.mix(bytes(480*4),1,False)
+            self.assertLess(bed.level,.85)
+            self.assertEqual({v[-1] for v in bed.voices},{0,1,2,3})
+            pitches.append(bed.voices[0][0])
+        self.assertGreater(pitches[1],pitches[0])

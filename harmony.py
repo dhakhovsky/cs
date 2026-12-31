@@ -130,7 +130,8 @@ class Instrument:
             n=self.melody[self.cursor]
             self.cursor=(self.cursor+1)%len(self.melody)
             self.space.band.strafe(n,side)
-            self.pluck(n-12,.045,.49,bright=.08)
+            self.pluck(n-12,.074,.49,bright=.08)
+            return n-12
         else:
             self.pluck(50,.17,.1,bright=.04)
     def sparkle(self,lift,delta=0):
@@ -222,7 +223,7 @@ class Space:
 
     def swell(self,chord,delta):
         notes=chord[1:4] if delta>=0 else (chord[0]+12,chord[0]+19)
-        self.voices.append((0,bowed(notes),.105+.045*min(1,abs(delta)/60)))
+        self.voices.append((0,bowed(notes),.033+.014*min(1,abs(delta)/60)))
 
     def render(self,dry):
         n=len(dry)

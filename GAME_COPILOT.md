@@ -157,7 +157,7 @@ The dial pulses silver for 320 ms on the configured jump input (wheel up, wheel 
 
 ### Hardware rendering
 
-The default Windows renderer uses a Direct3D 11 hardware device and compiles hud.hlsl locally. Before displaying the HUD it verifies a transparent background, blended pixels and a text glyph. The console prints “HUD Direct3D 11 hardware ready” after the check. If the graphics process exits, the sampler launches the previous Tk renderer. CS_RENDERER=tk selects it directly.
+The optional Windows GPU renderer uses a Direct3D 11 hardware device and compiles hud.hlsl locally. Before displaying the HUD it verifies a transparent background, blended pixels and a text glyph. The console prints “HUD Direct3D 11 hardware ready” after the check. If the graphics process exits, the sampler launches the previous Tk renderer. The compatibility renderer (TK) starts by default. F11 swaps TK and DX11 during play without resetting the audio or the set. CS_RENDERER=dx11 starts directly in GPU mode. A three-second presentation stall while focused restores TK.
 
 The renderer animates between telemetry samples. CS_GPU_FPS sets a target from 30 to 144, default 120. The console reports measured overlay FPS every ten seconds of continuous visibility. This measures overlay submissions only. Windows presentation includes a copy back to a layered window. If game performance suffers, try CS_GPU_FPS=60. Use borderless or windowed CS. Exclusive fullscreen remains unsupported.
 
@@ -176,3 +176,5 @@ Music uses four original themes in shuffled order. A pause over 1.6 seconds betw
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The warning reed and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
 The steering needle points along mouse movement. Its length increases linearly with live horizontal speed from 0 to 350 UPS and stays inside the tick marks at higher speeds. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
+
+The matched strafe note leads the mix. Backing strings answer the recent lead notes in thirds. A separate inner line moves to nearby chord tones while cello and short plucked accents enter at different times. The backing melody dips at each new lead attack and returns in the spaces between notes.

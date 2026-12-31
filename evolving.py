@@ -229,8 +229,8 @@ class Audio:
                     try:
                         if self.gestures:
                             session.touch(synth.instrument,time.monotonic())
-                            synth.instrument.gesture(self.gestures.popleft())
-                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak)
+                            lead=synth.instrument.gesture(self.gestures.popleft())
+                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak,lead)
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()

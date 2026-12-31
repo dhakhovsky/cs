@@ -231,7 +231,7 @@ class Renderer:
         release(self.ctx)
         release(self.device)
 
-def render(messages,layout,draw):
+def render(messages,layout,draw,heartbeat):
     gpu=Renderer()
     try:
         gpu.start()
@@ -241,7 +241,7 @@ def render(messages,layout,draw):
         visible=False
         message=False
         msg=W.MSG()
-        received=deadline=0
+        received=deadline=restore=0
         frames=0
         started=time.monotonic()
         while mp.parent_process().is_alive():
@@ -249,7 +249,7 @@ def render(messages,layout,draw):
                 gpu.u.TranslateMessage(ref(msg))
                 gpu.u.DispatchMessageW(ref(msg))
             try:
-                message=messages.get(timeout=0 if visible else .035)
+                message=messages.get_nowait() if visible else messages.get(timeout=.035)
                 received=time.monotonic()
                 while message is not None:
                     message=messages.get_nowait()
@@ -272,8 +272,14 @@ def render(messages,layout,draw):
                 continue
             gpu.scene.frame(rect,corner,data,now,now-received,layout,draw)
             gpu.present(rect,data,now)
+            if not visible or now>=restore:
+                if not gpu.u.SetWindowPos(gpu.hwnd,P(-1),l,t,r-l,b-t,0x50):
+                    raise OSError('Cannot place DX11 overlay above CS')
+                if not gpu.u.IsWindowVisible(gpu.hwnd):
+                    raise OSError('DX11 overlay stayed hidden')
+                restore=now+1
+            heartbeat.value=now
             if not visible:
-                gpu.u.SetWindowPos(gpu.hwnd,P(-1),0,0,0,0,0x53)
                 visible=True
                 started=now
                 frames=0

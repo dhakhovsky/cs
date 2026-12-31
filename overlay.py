@@ -278,10 +278,10 @@ def draw_recap(canvas,recap,width,height,s):
             pixels=max(1,int(size*s*620*s/(z-a)))
             canvas.itemconfigure(item,font=('Segoe UI',-pixels,'bold'))
 
-def render(messages):
+def render(messages,heartbeat):
     dpi()
     import dx11
-    dx11.render(messages,layout,draw)
+    dx11.render(messages,layout,draw,heartbeat)
 
 def render_tk(messages):
     import tkinter as tk
@@ -431,15 +431,39 @@ def live_view(panel,tracker,now,gpu,**settings):
     return dict(panel.view(now),renderer='DX11' if gpu else 'TK',
                 rain=tracker.runs.rain(now),**settings)
 
+def start_display(gpu):
+    messages=mp.Queue(2)
+    heartbeat=mp.RawValue('d',time.monotonic())
+    args=(messages,heartbeat) if gpu else (messages,)
+    child=mp.Process(target=render if gpu else render_tk,args=args,daemon=True)
+    child.start()
+    print('Starting HUD', 'DX11' if gpu else 'TK', '| F11 switches renderer',flush=True)
+    return messages,child,heartbeat
+
+def stop_display(messages,child):
+    messages.cancel_join_thread()
+    if child.is_alive():
+        try:
+            messages.put_nowait(None)
+        except queue.Full:
+            pass
+        child.join(.25)
+        if child.is_alive():
+            child.terminate()
+            child.join(.5)
+    messages.close()
+
+def stalled(gpu,active,now,started,last_frame):
+    return gpu and active and now-max(started,last_frame)>3
+
 def run():
     dpi()
     win=Windows(capture=False)
     demo=LiveDemo()
     panel=Dashboard()
-    messages=mp.Queue(2)
-    gpu=os.getenv('CS_RENDERER','dx11').lower()!='tk'
-    child=mp.Process(target=render if gpu else render_tk,args=(messages,),daemon=True)
-    child.start()
+    gpu=os.getenv('CS_RENDERER','tk').lower()=='dx11'
+    messages,child,heartbeat=start_display(gpu)
+    started=time.monotonic()
     stream='--hud-stream' in sys.argv
     enabled=True
     visible=False
@@ -465,21 +489,25 @@ def run():
     print('Overlay ready | F2 sound | F3 effects | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
         while True:
-            if not child.is_alive():
-                if not gpu:
-                    raise RuntimeError('HUD fallback closed. Check Python tkinter.')
-                print('Direct3D unavailable. Switching to Tk HUD.',flush=True)
-                gpu=False
-                messages.cancel_join_thread()
-                messages.close()
-                messages=mp.Queue(2)
-                child=mp.Process(target=render_tk,args=(messages,),daemon=True)
-                child.start()
             now=time.monotonic()
             focused=win.focused()
-            pressed={key for key in (33,34,35,36,113,114,117,120,121) if focused and win.down(key)}
+            pressed={key for key in (33,34,35,36,113,114,117,120,121,122) if focused and win.down(key)}
             if 120 in pressed:
                 return
+            if not focused or not enabled or not visible:
+                started=now
+            failed=not child.is_alive() or stalled(gpu,focused and enabled,now,started,heartbeat.value)
+            if failed or 122 in pressed-held:
+                if failed and not gpu:
+                    raise RuntimeError('HUD fallback closed. Check Python tkinter.')
+                if failed:
+                    print('DX11 stopped presenting. Restoring TK HUD.',flush=True)
+                stop_display(messages,child)
+                gpu=not gpu
+                messages,child,heartbeat=start_display(gpu)
+                started=time.monotonic()
+                enabled=True
+                refresh=0
             if 117 in pressed-held:
                 enabled=not enabled
             if 121 in pressed-held:
@@ -550,11 +578,7 @@ def run():
             time.sleep(.008 if active else .035)
     finally:
         audio.close()
-        try:
-            messages.put(None,timeout=.2)
-        except queue.Full:
-            pass
-        child.join(.5)
+        stop_display(messages,child)
 
 if __name__=='__main__':
     run()
