@@ -241,8 +241,6 @@ class Audio:
                     while h.flags&16 and self.running:
                         time.sleep(.002)
                     try:
-                        if self.gestures:
-                            synth.instrument.gesture(self.gestures.popleft())
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
@@ -250,11 +248,20 @@ class Audio:
                         if self.pending and not spacing:
                             cue=self.pending.popleft()
                             session.touch(synth.instrument,time.monotonic(),landing=cue is not None)
-                            if cue is None:
+                            if cue=='input':
+                                synth.instrument.streak=0
+                                synth.instrument.sparkle(True)
+                            elif cue is None:
                                 synth.instrument.sparkle(True)
                             else:
                                 synth.change(*cue)
                             spacing=3
+                        if self.gestures:
+                            event=self.gestures.popleft()
+                            if isinstance(event,int):
+                                synth.instrument.strafe(event)
+                            else:
+                                synth.instrument.gesture(event)
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.
                     if not self.volume:

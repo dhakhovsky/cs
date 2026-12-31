@@ -18,34 +18,25 @@ def sample(voice,note):
     """Cache short one-shots outside the playback callback."""
     f=tau*440*2**((note-69)/12)
     out=array('f')
-    length={'wood':.38,'felt':.65,'bass':.49,'kick':.26}[voice]
+    length={'silk':.42,'bass':.49,'kick':.26}[voice]
     for i in range(int(RATE*length)):
         t=i/RATE
         p=t*f
-        if voice=='felt':
-            v=sin(p+.26*exp(-12*t)*sin(2.003*p))+.25*sin(p*1.005)+.09*sin(3.01*p)
-            v*=exp(-6*t)
-        elif voice=='wood':
-            v=(sin(p+.38*exp(-100*t))+.48*sin(4.03*p)*exp(-34*t)
-               +.19*sin(6.72*p)*exp(-65*t))*exp(-9*t)
+        if voice=='silk':
+            v=(.74*sin(p)+.34*sin(1.006*p)+.24*sin(2*p)+.13*sin(3*p))*exp(-7*t)
         elif voice=='bass':
             v=(sin(p)+.32*sin(2*p)+.12*sin(3*p))*exp(-5*t)
         elif voice=='kick':
             v=sin(tau*(49*t+2.4*(1-exp(-42*t))))*exp(-16*t)
-        out.append(v*min(1,t/(.009 if voice in ('felt','bass') else .002),(length-t)/.04))
+        out.append(v*min(1,t/(.009 if voice in ('silk','bass') else .002),(length-t)/.04))
     return out
 
 def warm():
     for notes in CHORDS:
         sample('bass',notes[0])
-        for n in notes[1:]:
-            sample('felt',n)
-    for n in (62,67,69,72,74,77,79,81):
-        sample('wood',n-12)
-        sample('felt',n-12)
+        for n in notes[1:3]:
+            sample('silk',n)
     sample('kick',0)
-    for notes in CHORDS:
-        sample('wood',notes[1])
 
 class Ensemble:
     def __init__(self):
@@ -56,10 +47,8 @@ class Ensemble:
         self.voices.append((sample(voice,note),-round(delay*RATE),gain*(1-pan),gain*(1+pan)))
 
     def strafe(self,n,side):
-        # A woody lower note on the left, a muted piano reply on the right.
-        voice,pitch=('wood',n-12) if side<0 else ('felt',n-12)
-        self.strike(voice,pitch,.156,.41*side)
-        self.strike(voice,pitch,.034,-.62*side,.375*self.beat)
+        self.strike('silk',n,.116,.48*side)
+        self.strike('silk',n,.028,-.55*side,.18*self.beat)
 
     def landing(self,step,delta,streak,interval):
         if .32<interval<.85:

@@ -296,3 +296,40 @@ class RendererRecovery(unittest.TestCase):
         self.assertFalse(stalled(True,True,10,1,9))
         self.assertFalse(stalled(True,False,10,1,1))
         self.assertFalse(stalled(False,True,10,1,1))
+
+class InputMusic(unittest.TestCase):
+    def test_preview_without_demo(self):
+        from overlay import live_view
+        from evolving import Landings
+        p=Dashboard()
+        p.jump='down'
+        audio=Mock()
+        for t in (0,.03,.07,.52,1.04):
+            p.inputs(t,[],0,0,-1,audio,.7)
+        self.assertEqual(audio.play.call_count,3)
+        audio.play.assert_called_with('input',.7)
+        view=live_view(p,Landings(),1.05,False)
+        self.assertTrue(view['fire'])
+        self.assertEqual(view['rain'],3)
+        self.assertEqual(view['source'],'INPUT ONLY')
+        self.assertFalse(view['gains'])
+        p.report(1.1,sample())
+        p.inputs(1.6,[],0,0,-1,audio,.7)
+        self.assertEqual(audio.play.call_count,3)
+        self.assertFalse(p.view(1.6)['fire'])
+
+    def test_strafe_key_down_without_mouse(self):
+        from harmony import Instrument
+        audio=Mock()
+        p=Dashboard()
+        player=Instrument()
+        for i,key in enumerate(('A','A','','D','D')):
+            p.inputs(i*.02,list(key),0,0,0,audio,.6)
+        self.assertEqual([c.args[0] for c in audio.gesture.call_args_list],[-1,1])
+        for side in (-1,1):
+            player=Instrument()
+            player.strafe(side)
+            samples=list(player.space.render([0.]*1800))
+            self.assertEqual(player.cursor,0)
+            energy=[sum(row[ch]**2 for row in samples) for ch in (0,1)]
+            self.assertGreater(energy[side>0],energy[side<0])

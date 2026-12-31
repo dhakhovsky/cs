@@ -117,9 +117,9 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 ### Musical movement feedback
 
-Each detected takeoff plays one stereo synth note. Matched strafes gently pan the sound. With input alone, the steering display works but the tune waits for demo takeoffs.
+With CS focused, each jump input plays a stereo lead note even before recording. Wheel ticks within 300 ms count as one trigger. A and D play softer chord notes on key-down, even without mouse motion. The arrow and jump glow work immediately.
 
-Record a fresh gc_ demo for jump music. Two jumps share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals.
+In INPUT ONLY mode a jump produces a decorative burst at most once every six seconds. Three jump inputs less than 950 ms apart start the falling symbols. These effects reflect input rhythm only. Record a fresh gc_ demo for measured speed, confirmed takeoffs, landing bass and impact, gain-based effects and loss warnings. F2 controls the mix and F3 the visuals.
 
 ### After a set
 
@@ -168,9 +168,9 @@ The GPU draws one burst with 1,536 particles, smooth jump illumination, a short 
 
 The source line ends in DX11 for the hardware path or TK for the fallback. Both use slanted vector numerals with a slashed zero, smaller units and spaced captions. DX11 additionally filters glyph coverage at 16 points per pixel and blends a soft shadow. A missing rain reading now defaults to zero.
 
-Matched turns shift the stereo balance briefly without starting another note.
+A plays a lower note on the left and D a higher one on the right. Holding either key does not repeat the note. Matched mouse turns also pan the main voice briefly.
 
-The chord and melody share a single position in the phrase. Only takeoffs advance it.
+Jump inputs advance the melody in input mode. With live demo data, confirmed takeoffs take over. Strafe notes use the same harmony without advancing the jump tune.
 
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between jump events after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 

@@ -35,6 +35,10 @@ class Dashboard:
     def __init__(self):
         self.jump=os.getenv("CS_JUMP","up")
         self.jump_at=None
+        self.input_at=-100
+        self.input_chain=0
+        self.preview_fire=None
+        self.next_preview=0
         self.best=0
         self.best_chain=0
         self.reset()
@@ -65,10 +69,22 @@ class Dashboard:
             self.fire.append((now,net))
             self.next_fire=now+6
 
-    def inputs(self,t,keys,x,y,w):
+    def inputs(self,t,keys,x,y,w,audio=None,volume=0):
+        pressed=[side for key,side in (('A',-1),('D',1)) if key in keys and key not in self.keys]
+        if audio and len(pressed)==1:
+            audio.gesture(pressed[0],volume)
         if ((self.jump=='up' and w>0) or (self.jump=='down' and w<0) or
                 (self.jump=='space' and 'space' in keys and 'space' not in self.keys)):
             self.jump_at=t
+            # One musical onset per wheel burst, never infer UPS or a landing.
+            if t-self.updated>=2 and t-self.input_at>=.30:
+                self.input_chain=self.input_chain+1 if t-self.input_at<.95 else 1
+                self.input_at=t
+                if audio:
+                    audio.play('input',volume)
+                if t>=self.next_preview:
+                    self.preview_fire=t
+                    self.next_preview=t+6
         self.steering.add(t,keys,x,y)
         event=self.gesture.update(t,self.steering.key,self.steering.motion)
         if event:
@@ -89,6 +105,8 @@ class Dashboard:
             self.last_progress=r['eligible_turns']
         if r.get('possible_penalties'):
             self.cap=(t,r['possible_penalties'][-1])
+        self.preview_fire=None
+        self.input_chain=0
         self.latest=r
         self.updated=t
         self.best=max(self.best,r['peak_speed'])
@@ -140,7 +158,7 @@ class Dashboard:
         elif ratio is not None:
             cue='Keep the turns smooth.'
         if self.latest is None:
-            add('Speed','Waiting for demo',MUTED)
+            add('Speed','—',MUTED)
         else:
             add('Speed',f"{self.latest['last_speed']:.1f} UPS")
             if hop:
@@ -177,6 +195,9 @@ class Dashboard:
         if live and self.effect and 0<=t-self.effect[0]<hop_fx.DURATION:
             effect=self.effect
         fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME]
+        if not live and self.preview_fire is not None and t-self.preview_fire<hop_fx.FIRE_TIME:
+            # Fixed decorative strength, separate from measured gain events.
+            fire=[(self.preview_fire,.40*hop_fx.LIMIT)]
         age=t-self.jump_at if self.jump_at is not None else None
         steer=self.steering.view(t)
         steer['needle']=steering.needle_length(self.latest['last_speed'] if live and self.latest else None)
@@ -265,7 +286,7 @@ def draw(canvas,data,s,center=False):
             canvas.create_rectangle((edge-12)*s,base*s,edge*s,(base-14*v/peak)*s,
                                     fill=GREEN if v>=0 else RED,outline='')
     elif data['source']=='INPUT ONLY':
-        label(right,first+2*row+22,'Record a fresh gc_ demo',TEXT,12)
+        label(right,first+2*row+22,'Record demo for UPS',TEXT,12)
     if data.get('opacity_hint'):
         label(320,308+gap,data['opacity_hint'],TEXT,13)
 
@@ -415,6 +436,9 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
                     panel.burst(now,cue[1])
             if audio:
                 for cue in tracker.cues:
+                    if cue is None and now-panel.input_at<.4:
+                        panel.input_at=-100
+                        continue
                     audio.play(cue,volume)
             tracker.cues.clear()
         if tracker and tracker.events:
@@ -428,8 +452,11 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         return 2
 
 def live_view(panel,tracker,now,gpu,**settings):
+    rain=tracker.runs.rain(now)
+    if now-panel.updated>=2:
+        rain=panel.input_chain if now-panel.input_at<.95 else 0
     return dict(panel.view(now),renderer='DX11' if gpu else 'TK',
-                rain=tracker.runs.rain(now),**settings)
+                rain=rain,**settings)
 
 def start_display(gpu):
     messages=mp.Queue(2)
@@ -537,6 +564,10 @@ def run():
                 panel.effect=None
                 panel.fire.clear()
                 panel.jump_at=None
+                panel.preview_fire=None
+                panel.input_at=-100
+                panel.input_chain=0
+                panel.next_preview=0
                 panel.keys=()
                 panel.mouse.clear()
                 panel.steering=steering.Steering()
@@ -547,7 +578,7 @@ def run():
                 refresh=read=0
             x,y,w=win.poll(active)
             if active:
-                event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w)
+                event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w,audio,volume)
                 if event and not panel.issue:
                     audio.gesture(event,volume)
                 if now>=read:

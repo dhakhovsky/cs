@@ -150,6 +150,12 @@ class Instrument:
         self.cursor=0
         self.streak=0
 
+    def strafe(self,side):
+        # Two inner voices of the same chord. Never move the lead cursor.
+        notes=voicing(self.step)
+        self.space.band.strafe(notes[1 if side<0 else 2],side)
+        self.space.remaining=max(self.space.remaining,2*RATE)
+
     def gesture(self,event):
         side,match,_=event
         self.space.pan=.16*side if match else 0.
