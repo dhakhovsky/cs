@@ -14,15 +14,11 @@ class MusicalHud(unittest.TestCase):
         self.assertEqual(g.update(.19,1,1),(1,True,1))
         self.assertEqual(g.update(2,-1,-1),(-1,True,0))
     def test_chord(self):
-        i=Instrument()
-        i.landing(10)
-        self.assertEqual(len(i.notes),4)
-        i.landing(10)
-        i.notes.clear()
-        i.landing(10)
-        self.assertEqual(len(i.notes),6)
-        i.landing(-20)
-        self.assertEqual(i.streak,0)
+        from harmony import THEMES,voicing
+        for theme in THEMES:
+            for step,n in enumerate(theme):
+                self.assertIn(n%12,[p%12 for p in voicing(step)[1:4]])
+
     def test_halo(self):
         p=Dashboard()
         event=p.inputs(0,['A'],-25,0,0)
@@ -43,8 +39,7 @@ class MusicalHud(unittest.TestCase):
     def test_warm_lift_and_room(self):
         a=Synth()
         a.instrument.sparkle(True)
-        notes=list(a.instrument.notes)
-        self.assertTrue(notes[0][0]<notes[1][0]<notes[2][0])
+        self.assertEqual(list(a.instrument.space.voices),[(0,69)])
         self.assertTrue(any(a.block(.8)))
         for _ in range(18):
             a.block(.8)
@@ -55,21 +50,19 @@ class MusicalHud(unittest.TestCase):
             a.block(.8)
         self.assertFalse(any(a.block(.8)))
 
-    def test_swell_and_descent(self):
+    def test_landing_has_impact_without_new_lead(self):
         a=Synth()
         a.change(20)
-        self.assertTrue(a.instrument.space.voices)
-        notes=list(a.instrument.notes)[-3:]
-        self.assertTrue(notes[0][0]>notes[1][0]>notes[2][0])
+        self.assertFalse(a.instrument.space.voices)
+        self.assertTrue(any(a.block(.8)))
 
-    def test_strafe_image(self):
-        from score import Ensemble
-        for side in (-1,1):
-            band=Ensemble()
-            band.strafe(72,side)
-            left,right=[0.]*2400,[0.]*2400
-            band.mix(left,right)
-            self.assertEqual(sum(map(abs,left))>sum(map(abs,right)),side<0)
+    def test_stereo_lead(self):
+        from harmony import lead
+        left,right=lead(69)
+        mid=sum((l+r)**2 for l,r in zip(left,right))
+        side=sum((l-r)**2 for l,r in zip(left,right))
+        self.assertGreater(side,.1*mid)
+        self.assertGreater(mid,side)
 
     def test_themes_across_sets(self):
         from harmony import Session,THEMES
@@ -81,7 +74,7 @@ class MusicalHud(unittest.TestCase):
             t=3*i
             session.touch(player,t)
             entries.append((session.theme,player.cursor,player.step))
-            player.gesture((-1,True,0))
+            player.sparkle(True)
             session.touch(player,t+.5,landing=True)
             self.assertEqual(player.cursor,entries[-1][1]+1)
         self.assertEqual(len({v[0] for v in entries[:12]}),4)
@@ -99,43 +92,37 @@ class MusicalHud(unittest.TestCase):
         room=Space()
         room.remaining=int(3.6*RATE)
         samples=list(room.render([1.]+[0.]*room.remaining))
-        self.assertGreater(samples[4860][0],.09)
-        self.assertGreater(samples[7290][1],.08)
+        self.assertGreater(samples[4860][0],.045)
+        self.assertGreater(samples[7290][1],.045)
         def energy(start):
             return sum(l*l+r*r for l,r in samples[start:start+4800])
         self.assertGreater(energy(36000),1e-7)
         self.assertLess(energy(72000),energy(36000))
         self.assertEqual(samples[-1],(0.,0.))
 
-    def test_unison_echo_preserves_notes_and_intervals(self):
-        from harmony import RATE,PARTS
-        player=Instrument()
-        player.melody=(69,69,77,72)
-        for i,frames in enumerate((960,4320,1440,0)):
-            player.gesture((1,True,i))
-            player.space.render([0.]*frames)
-        self.assertEqual([n for _,n,_ in player.space.voices],[57,57,65,60])
-        self.assertEqual([p for p,_,_ in player.space.voices],[6720,5760,1440,0])
-        self.assertTrue(all(delay>0 for delay,*_ in PARTS))
-        player.space.render([0.]*(2*RATE))
-        self.assertFalse(player.space.voices)
-
-    def test_lift_and_landing_echo_the_exact_lead(self):
-        from harmony import RATE,SIZE
-        for lift in (False,True):
+    def test_only_takeoffs_advance_the_phrase(self):
+        from harmony import PHRASE
+        for turns in (0,1,7):
             player=Instrument()
-            player.sparkle(lift)
-            for primary,echo in zip(player.notes,player.space.voices):
-                pos,note,gain=echo
-                self.assertAlmostEqual(primary[0]*RATE/SIZE,440*2**((note-69)/12))
-                self.assertEqual(primary[3],pos)
-                self.assertLess(gain,primary[1])
+            for i,n in enumerate(PHRASE*2):
+                player.sparkle(True)
+                self.assertEqual(player.space.voices[-1],(0,n))
+                before=list(player.space.voices)
+                for j in range(turns):
+                    player.gesture(((-1)**j,j%3!=0,j))
+                player.landing(10)
+                player.sparkle(False,10)
+                self.assertEqual(before,list(player.space.voices))
+                self.assertEqual(player.cursor,(i+1)%len(PHRASE))
+                player.space.render([0.]*480)
+            player.space.render([0.]*24000)
+            self.assertFalse(player.space.voices)
 
-    def test_no_independent_notes(self):
+    def test_strafe_alone_is_silent(self):
         player=Instrument()
-        player.gesture((-1,False,0))
-        self.assertFalse(player.space.voices)
-        for _ in range(100):
+        for match in (False,True):
+            player.gesture((-1,match,0))
+            self.assertFalse(any(player.block(480)))
             self.assertFalse(any(l or r for l,r in player.space.render([0.]*480)))
 
     def test_pad_only_sustains_triggered_notes(self):
@@ -157,16 +144,26 @@ class MusicalHud(unittest.TestCase):
         self.assertFalse(any(block(480)))
 
     def test_launch_builds_only_on_net_gain(self):
-        from harmony import bounce
+        from harmony import launch,landing_hit
         a=Synth()
         energy=lambda clip: sum(x*x for x in clip)
-        levels=[energy(bounce(True,i)) for i in range(6)]
+        levels=[energy(launch(i)[0]) for i in range(6)]
         self.assertTrue(all(x<y for x,y in zip(levels,levels[1:])))
         for stage in range(1,8):
             a.change(8,4)
             a.instrument.sparkle(True)
-            self.assertIs(a.instrument.impacts[-1][0],bounce(True,min(stage,5)))
+            self.assertIs(a.instrument.space.launches[-1][0],launch(min(stage,5)))
         a.change(8,-2)
-        self.assertIs(a.instrument.impacts[-1][0],bounce(False,0))
+        self.assertIs(a.instrument.impacts[-1][0],landing_hit(0))
         a.instrument.sparkle(True)
-        self.assertIs(a.instrument.impacts[-1][0],bounce(True,0))
+        self.assertIs(a.instrument.space.launches[-1][0],launch(0))
+
+    def test_launch_bypasses_room(self):
+        from harmony import Space,launch,RATE
+        room=Space()
+        room.remaining=RATE
+        room.launches.append((launch(5),0))
+        samples=list(room.render([0.]*RATE))
+        end=len(launch(5)[0])
+        self.assertTrue(any(l!=r for l,r in samples[:end]))
+        self.assertFalse(any(l or r for l,r in samples[end:]))

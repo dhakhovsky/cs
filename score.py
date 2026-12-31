@@ -8,7 +8,7 @@ from math import sin, exp, tau
 RATE=24000
 # Two landings per harmony. Upper voices move in small steps between changes.
 CHORDS=((38,53,57,60,64),(34,53,57,62,65),(41,53,57,60,67),(36,52,55,57,62),
-        (31,50,53,57,58),(34,50,53,57,60),(33,52,55,60,64),(36,50,55,58,62))
+        (31,50,55,58,57),(34,50,53,57,60),(33,52,57,60,64),(36,52,55,60,62))
 
 def chord(step):
     return CHORDS[(step//2)%len(CHORDS)]

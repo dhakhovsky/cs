@@ -72,7 +72,7 @@ class Synth:
         self.loss_strength=0.
 
     def loss_sound(self):
-        # Dry, centered downward glide stays distinct from the stereo bells.
+        # Dry, centered downward glide stays distinct from the stereo lead.
         t=self.age
         strength=self.loss_strength
         duration=.22+.10*strength
@@ -107,7 +107,7 @@ class Synth:
         self.losses=self.losses+1 if net<0 else 0
         self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
         self.instrument.landing(net,self.age)
-        # Glass follows flight. Strings and the descending reed follow net.
+        # Landing adds impact without advancing the tune.
         self.instrument.sparkle(False,delta)
         self.target=max(-1.,min(1.,delta/60))
         self.age=0.
@@ -134,7 +134,7 @@ class Synth:
             voice+=bright*(.42*math.sin(2*p)+.21*math.sin(4*p))
             voice+=dark*(.46*math.sin(3*p+self.mod))
             # The evolving undercurrent recedes beneath the played chord.
-            body=self.level*(.18+.74*dark)*voice
+            body=self.level*(.035+.74*dark)*voice
             if self.losses and self.age<.32:
                 duck=min(1.,self.age/.009,(.32-self.age)/.09)
                 left*=1-.66*duck
@@ -227,7 +227,6 @@ class Audio:
                         time.sleep(.002)
                     try:
                         if self.gestures:
-                            session.touch(synth.instrument,time.monotonic())
                             synth.instrument.gesture(self.gestures.popleft())
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()

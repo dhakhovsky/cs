@@ -117,9 +117,9 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 ### Musical movement feedback
 
-Press A and move left, or D and move right, to play the next note. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
+Each detected takeoff plays one stereo synth note. Matched strafes gently pan the sound. With input alone, the steering display works but the tune waits for demo takeoffs.
 
-Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a lower chord tone. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
+Record a fresh gc_ demo for jump music. Two jumps share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals.
 
 ### After a set
 
@@ -129,8 +129,8 @@ The strip counts flights that gained speed, shows the sampled peak and computes 
 
 ### Stereo jump cues
 
-A detected takeoff triggers an electronic spring sweep over three quiet rising notes. Landing gives a short cushioned bass hit. Each consecutive net speed gain adds body and brighter overtones up to five gains. A flat or losing hop resets the effect. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
-Each jump phrase blooms into a quieter stereo trance chord using the same three pitches. The old chord fades smoothly into the next over 950 ms. After the final jump the chord and its reverb drift into silence.
+A detected takeoff triggers a dry bass pulse and short stereo air burst with a single sustained lead note. Landing gives a short cushioned bass hit. Each consecutive net speed gain adds punch and a wider burst of air up to five gains. A flat or losing hop resets the effect. Headphones make the detuning and room reflections easier to hear. The speed warning stays centered. Cues follow sampled demo frames, so buffered recordings can delay them. A fast rebound plays both cues in order with at least 60 ms between attacks. F2 controls the entire mix.
+Each jump phrase blooms into a quieter stereo trance chord containing the lead pitch. The old chord fades smoothly into the next over 950 ms. After the final jump the chord and its reverb drift into silence.
 
 The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, with 60% default opacity. Page Up and Page Down adjust transparency. Home and End change size.
 
@@ -168,14 +168,14 @@ The GPU draws one burst with 1,536 particles, smooth jump illumination, a short 
 
 The source line ends in DX11 for the hardware path or TK for the fallback. Both use slanted vector numerals with a slashed zero, smaller units and spaced captions. DX11 additionally filters glyph coverage at 16 points per pixel and blends a soft shadow. A missing rain reading now defaults to zero.
 
-Matched left strafes play a lower wooden note. Right strafes answer with a muted piano tone. Each has a quieter echo on the opposite side. F2 adjusts the complete mix.
+Matched turns shift the stereo balance briefly without starting another note.
 
-The backing parts only repeat strafe and jump notes triggered by player input or a detected hop. Loss and speed-cut warnings stay dry. Muting or losing focus clears playback.
+The chord and melody share a single position in the phrase. Only takeoffs advance it.
 
-Music uses four original themes in shuffled order. A pause over 1.6 seconds between musical inputs after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
+Music uses four original themes in shuffled order. A pause over 1.6 seconds between jump events after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The warning reed and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
 The steering needle points along mouse movement. Its length increases linearly with live horizontal speed from 0 to 350 UPS and stays inside the tick marks at higher speeds. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
 
-Each lead note gets three quieter unison responses at 105, 335 and 545 ms. They preserve the pitch, order and timing of the original notes. There is no independent backing sequence or chord arpeggiator. The last response sustains under the hall decay.
+The lead blends a centered voice with two slightly detuned voices on opposite sides. Its soft attack leaves room for the electronic launch.

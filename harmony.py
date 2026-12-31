@@ -1,4 +1,4 @@
-"""Movement-driven instrumental voices. Each motion advances an original phrase."""
+"""Movement-driven instrumental voices. Only takeoffs advance the melody."""
 from collections import deque
 from functools import lru_cache
 from array import array
@@ -6,12 +6,13 @@ import math
 import random
 
 from score import chord as voicing, Ensemble
-PHRASE=(69,72,77,74, 67,69,74,72, 77,81,79,72, 74,69,67,62)
+# Two takeoffs per chord. Repeat the opening contour with a different ending.
+PHRASE=(69,72,74,69, 69,72,67,64, 67,70,69,65, 69,72,67,64)
 THEMES=(
     PHRASE,
-    (77,74,69,67, 72,67,62,69, 74,77,72,69, 67,72,74,62),
-    (62,69,67,74, 72,77,69,81, 77,72,79,74, 69,67,72,74),
-    (81,77,79,72, 74,69,77,67, 69,74,62,67, 72,69,74,77),
+    (72,69,65,69, 72,69,67,69, 70,67,65,69, 72,69,67,64),
+    (65,69,69,74, 72,69,67,64, 62,67,65,69, 72,69,67,64),
+    (69,65,69,74, 72,65,67,69, 70,67,69,65, 64,69,67,64),
 )
 
 class Session:
@@ -39,7 +40,7 @@ class Session:
             self.played=False
             player.melody=THEMES[self.theme]
             player.cursor=(0,4,8)[self.take]
-            player.step=((0,6,8,12)[self.theme]+(0,2,4)[self.take])%16
+            player.step=player.cursor
             player.streak=0
         self.played |= landing
         self.last=now
@@ -78,126 +79,99 @@ class Gesture:
             self.missed=True
             return (k,False,self.index)
 
-@lru_cache(256)
-def plucked(f,length,timbre):
-    clip=array('f')
-    for t in range(length):
-        p=int(f*t)
-        tail=1-t/length
-        clip.append(min(1,t/110)*tail**3*(SINE[p&4095]+timbre*tail*SINE[(2*p)&4095]
-                                          +.09*SINE[(3*p)&4095]))
-    return clip
+@lru_cache(24)
+def lead(note):
+    """A soft reed-like synth with a stable center and two wide chorus voices."""
+    hz=440*2**((note-69)/12)
+    left,right=array('f'),array('f')
+    for i in range(round(.72*RATE)):
+        t=i/RATE
+        p=math.tau*hz*t+.12*math.sin(30*t)*min(1,t/.24)
+        env=min(1,t/.024)*min(1,(.72-t)/.42)**2
+        color=.32+.45*math.exp(-6*t)
+        center=.88*math.sin(p)
+        for channel,side in ((left,-1),(right,1)):
+            q=p+side*(.46+.0023*p+.24*math.sin(7*t))
+            v=math.sin(q)+color*(.55*math.sin(2*q)+.33*math.sin(3*q)+.16*math.sin(4*q))
+            channel.append(.215*env*(center+.72*v))
+    return left,right
 
-@lru_cache(12)
-def bounce(lift,stage):
-    """A compressed spring releases into a rising synth, then lands on rubber."""
+@lru_cache(6)
+def launch(stage):
+    """Dry stereo air burst around a short, fixed-frequency pressure pulse."""
     power=stage/5
-    duration=.31 if lift else .16
+    out=(array('f'),array('f'))
+    for side,channel in enumerate(out):
+        rng=random.Random(171+side)
+        low=high=0.
+        for i in range(round(.17*RATE)):
+            t=i/RATE
+            p=math.tau*83*t
+            pulse=math.tanh(1.7*math.sin(p)+.52*math.sin(2*p))
+            body=.235*pulse*math.exp(-t/.041)
+            high+=.57*(rng.uniform(-1,1)-high)
+            low+=.14*(high-low)
+            air=(high-low)*(.26*math.exp(-t/.012)+
+                            (.105+.14*power)*math.exp(-((t-.045-side*.009)/.035)**2))
+            env=min(1,t/.0018,(.17-t)/.025)
+            channel.append(env*((1+.36*power)*body+air))
+    return out
+
+@lru_cache(6)
+def landing_hit(stage):
     wave=array('f')
     phase=0.
-    for i in range(round(duration*RATE)):
+    for i in range(round(.16*RATE)):
         t=i/RATE
-        u=t/duration
-        # A quick downward snap makes the launch feel physical before it opens up.
-        hz=(94+210*math.exp(-t/.009)+(340+135*power)*(1-math.exp(-t/.115))
-            if lift else 68+186*math.exp(-t/.022))
-        phase+=math.tau*hz/RATE
-        bend=(1.6+.75*power)*math.exp(-t/.052)*math.sin(2*phase)
-        core=math.sin(phase+bend)
-        if lift:
-            bloom=math.sin(2.007*phase)+.55*math.sin(3.012*phase)
-            core+=(.13+.34*power)*bloom*math.sin(math.pi*u)
-        else:
-            core+=.28*math.sin(2*phase)
-        env=min(1,t/.003)*(1-u)**(1.85-.55*power)
-        wave.append((.26 if lift else .19)*(1+.35*power)*env*math.tanh(1.45*core))
+        phase+=math.tau*(68+186*math.exp(-t/.022))/RATE
+        bend=(1.6+.15*stage)*math.exp(-t/.052)*math.sin(2*phase)
+        core=math.sin(phase+bend)+.28*math.sin(2*phase)
+        env=min(1,t/.003)*(1-t/.16)**(1.85-.11*stage)
+        wave.append(.14*(1+.07*stage)*env*math.tanh(1.45*core))
     return wave
 
 def warm_notes():
     for stage in range(6):
-        for lift in (True,False):
-            bounce(lift,stage)
+        launch(stage)
+        landing_hit(stage)
     from score import CHORDS
-    for n in set(PHRASE):
-        response(n-12)
+    for n in set().union(*THEMES):
+        lead(n)
     for notes in CHORDS:
         for n in notes[1:4]:
-            response(n)
             pad_tone(n)
-    player=Instrument()
-    for step in range(2*len(CHORDS)):
-        for delta in (-1,0,35):
-            player.step=step
-            player.streak=3
-            player.sparkle(True)
-            player.landing(delta)
-            player.sparkle(False,delta)
-            for f,_,length,_,timbre in player.notes:
-                plucked(f,length,timbre)
-            player.notes.clear()
-    for side in (-1,1):
-        for index in range(len(PHRASE)):
-            player.gesture((side,True,index))
-            player.gesture((1,False,index))
-            for f,_,length,_,timbre in player.notes:
-                plucked(f,length,timbre)
-            player.notes.clear()
 
 class Instrument:
     def __init__(self):
-        self.notes=deque(maxlen=40)
         self.impacts=deque(maxlen=6)
         self.space=Space()
         self.step=0
         self.melody=PHRASE
         self.cursor=0
         self.streak=0
-    def pluck(self,midi,level,length,delay=0,bright=.2):
-        self.space.remaining=max(self.space.remaining,int(3.6*RATE))
-        step=SIZE*440*2**((midi-69)/12)/RATE
-        self.notes.append([step,level,round(length*RATE),-round(delay*RATE),bright])
-    def gesture(self,event):
-        side,match,index=event
-        if match:
-            n=self.melody[self.cursor]
-            self.cursor=(self.cursor+1)%len(self.melody)
-            self.space.band.strafe(n,side)
-            self.space.follow(n-12,.052)
-            self.pluck(n-12,.074,.49,bright=.08)
-            return n-12
-        else:
-            self.pluck(50,.17,.1,bright=.04)
-    def sparkle(self,lift,delta=0):
-        chord=voicing(self.step if lift else max(0,self.step-1))
-        tones=chord[1:4] if lift else chord[1:4][::-1]
-        self.impacts.append((bounce(lift,min(5,self.streak)),0))
-        gain=.039 if lift else .032+.012*max(-1,min(1,delta/60))
-        for j,n in enumerate(tones):
-            delay=(0,.046,.098)[j]
-            self.pluck(n,gain*(1-.17*j),.36,delay,.08)
-            self.space.follow(n,gain*.24,delay)
-        self.space.pad.enter(tones,self.space.band.beat)
-        self.space.remaining=int(4.6*RATE)
 
+    def gesture(self,event):
+        side,match,_=event
+        self.space.pan=.16*side if match else 0.
+
+    def sparkle(self,lift,delta=0):
+        stage=min(5,self.streak)
+        if lift:
+            self.space.launches.append((launch(stage),0))
+            self.step=self.cursor
+            note=self.melody[self.cursor]
+            self.cursor=(self.cursor+1)%len(self.melody)
+            self.space.voices.append((0,note))
+            self.space.pad.enter(voicing(self.step)[1:4],self.space.band.beat)
+            self.space.remaining=int(4.6*RATE)
+        else:
+            self.impacts.append((landing_hit(stage),0))
+            self.space.remaining=max(self.space.remaining,2*RATE)
 
     def landing(self,delta,interval=.54):
-        chord=voicing(self.step)
-        self.step+=1
-        power=min(1,abs(delta)/60)
         self.streak=self.streak+1 if delta>0 else 0
-        self.space.band.landing(self.step-1,delta,self.streak,interval)
-        self.pluck(chord[0],.19+.09*power,.78,bright=.16)
-        if delta>0:
-            count=4 if self.streak>=3 or delta>=30 else 3
-            for i,n in enumerate(chord[1:1+count]):
-                self.pluck(n,.075+.045*power,.94,.018*i,.18)
-            if self.streak>=3:
-                self.pluck(chord[0]+12,.12,.68,.105,.10)
-        elif delta<0:
-            self.pluck(chord[0]+7,.18,.54,.018,.4)
-            self.pluck(chord[0]-.15,.12*power,.7,.035,.55)
-        else:
-            self.pluck(chord[0]+12,.11,.42)
+        self.space.band.landing(self.step,delta,self.streak,interval)
+
     def block(self,n):
         mix=[0.]*n
         for _ in range(len(self.impacts)):
@@ -206,13 +180,6 @@ class Instrument:
                 mix[i]+=clip[pos+i]
             if pos+n<len(clip):
                 self.impacts.append((clip,pos+n))
-        for _ in range(len(self.notes)):
-            f,level,length,pos,timbre=self.notes.popleft()
-            clip=plucked(f,length,timbre)
-            for i in range(max(0,-pos),min(n,length-pos)):
-                mix[i]+=level*clip[pos+i]
-            if pos+n<length:
-                self.notes.append([f,level,length,pos+n,timbre])
         return mix
 
 def halo(canvas,s,event,age,intensity):
@@ -305,29 +272,6 @@ class TrancePad:
         self.parts=[p for p in self.parts if p[1]<3*RATE and
                     (p[2] is None or p[2]<.95*RATE)]
 
-# Unison echoes. Identical timing for every pitch preserves the player's rhythm.
-# delay, attack, duration, stereo pan, relative level, harmonic weights
-PARTS=((.105,.065,.56,-.48,1.,(.72,.19,.09)),
-       (.335,.012,.39,.52,.64,(.86,.11,.03)),
-       (.545,.135,1.03,.08,.59,(.59,.27,.14)))
-
-@lru_cache(48)
-def response(note):
-    f=SIZE*440*2**((note-69)/12)/RATE
-    size=round(max(delay+duration for delay,_,duration,*_ in PARTS)*RATE)
-    left=array('f',[0.])*size
-    right=array('f',[0.])*size
-    for delay,attack,duration,pan,gain,(a,b,c) in PARTS:
-        start=round(delay*RATE)
-        for i in range(round(duration*RATE)):
-            t=i/RATE
-            p=int(i*f)
-            env=min(1,t/attack)*((duration-t)/duration)**1.6
-            v=gain*env*(a*SINE[p&4095]+b*SINE[(2*p)&4095]+c*SINE[(3*p)&4095])
-            left[start+i]+=v*(1-pan)
-            right[start+i]+=v*(1+pan)
-    return left,right
-
 class Space:
     def __init__(self):
         self.band=Ensemble()
@@ -340,21 +284,26 @@ class Space:
         self.echo_r=deque([0.]*7290)
         self.filters=(0.,)*6
 
-    def follow(self,note,gain,delay=0):
-        self.voices.append((-round(delay*RATE),note,gain))
+        self.launches=deque(maxlen=4)
+        self.pan=0.
+        self.balance=0.
 
     def render(self,dry):
         n=len(dry)
         left=dry.copy()
         right=dry.copy()
+        start=self.balance
+        self.balance+=.35*(self.pan-start)
+        self.pan*=.82
         for _ in range(len(self.voices)):
-            pos,note,gain=self.voices.popleft()
-            l,r=response(note)
-            for i in range(max(0,-pos),min(n,len(l)-pos)):
-                left[i]+=gain*l[pos+i]
-                right[i]+=gain*r[pos+i]
+            pos,note=self.voices.popleft()
+            l,r=lead(note)
+            for i in range(min(n,len(l)-pos)):
+                pan=start+(self.balance-start)*i/n
+                left[i]+=(1-pan)*l[pos+i]
+                right[i]+=(1+pan)*r[pos+i]
             if pos+n<len(l):
-                self.voices.append((pos+n,note,gain))
+                self.voices.append((pos+n,note))
         self.pad.mix(left,right)
         self.band.mix(left,right)
         # Early reflections scatter the attack. A damped feedback network
@@ -386,8 +335,16 @@ class Space:
             c.append(l2+.434*(x+y-z-w))
             d.append(r2+.434*(x-y-z+w))
             fade=min(1,max(0,self.remaining-i)/14400)
-            left[i]=fade*(.86*l+.24*dl+.225*(x+z))
-            right[i]=fade*(.86*r+.22*dr+.225*(y-w))
+            left[i]=fade*(.86*l+.135*dl+.225*(x+z))
+            right[i]=fade*(.86*r+.13*dr+.225*(y-w))
         self.filters=x,y,z,w,dl,dr
         self.remaining=max(0,self.remaining-n)
+        # Mix after all sends so the takeoff transient never repeats.
+        for _ in range(len(self.launches)):
+            clip,pos=self.launches.popleft()
+            for i in range(min(n,len(clip[0])-pos)):
+                left[i]+=clip[0][pos+i]
+                right[i]+=clip[1][pos+i]
+            if pos+n<len(clip[0]):
+                self.launches.append((clip,pos+n))
         return zip(left,right)
