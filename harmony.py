@@ -88,7 +88,35 @@ def plucked(f,length,timbre):
                                           +.09*SINE[(3*p)&4095]))
     return clip
 
+@lru_cache(12)
+def bounce(lift,stage):
+    """A compressed spring releases into a rising synth, then lands on rubber."""
+    power=stage/5
+    duration=.31 if lift else .16
+    wave=array('f')
+    phase=0.
+    for i in range(round(duration*RATE)):
+        t=i/RATE
+        u=t/duration
+        # A quick downward snap makes the launch feel physical before it opens up.
+        hz=(94+210*math.exp(-t/.009)+(340+135*power)*(1-math.exp(-t/.115))
+            if lift else 68+186*math.exp(-t/.022))
+        phase+=math.tau*hz/RATE
+        bend=(1.6+.75*power)*math.exp(-t/.052)*math.sin(2*phase)
+        core=math.sin(phase+bend)
+        if lift:
+            bloom=math.sin(2.007*phase)+.55*math.sin(3.012*phase)
+            core+=(.13+.34*power)*bloom*math.sin(math.pi*u)
+        else:
+            core+=.28*math.sin(2*phase)
+        env=min(1,t/.003)*(1-u)**(1.85-.55*power)
+        wave.append((.26 if lift else .19)*(1+.35*power)*env*math.tanh(1.45*core))
+    return wave
+
 def warm_notes():
+    for stage in range(6):
+        for lift in (True,False):
+            bounce(lift,stage)
     from score import CHORDS
     for n in set(PHRASE):
         response(n-12)
@@ -118,6 +146,7 @@ def warm_notes():
 class Instrument:
     def __init__(self):
         self.notes=deque(maxlen=40)
+        self.impacts=deque(maxlen=6)
         self.space=Space()
         self.step=0
         self.melody=PHRASE
@@ -141,15 +170,15 @@ class Instrument:
     def sparkle(self,lift,delta=0):
         chord=voicing(self.step if lift else max(0,self.step-1))
         tones=chord[1:4] if lift else chord[1:4][::-1]
-        gain=.076 if lift else .067+.025*max(-1,min(1,delta/60))
+        self.impacts.append((bounce(lift,min(5,self.streak)),0))
+        gain=.039 if lift else .032+.012*max(-1,min(1,delta/60))
         for j,n in enumerate(tones):
             delay=(0,.046,.098)[j]
             self.pluck(n,gain*(1-.17*j),.36,delay,.08)
             self.space.follow(n,gain*.24,delay)
         self.space.pad.enter(tones,self.space.band.beat)
         self.space.remaining=int(4.6*RATE)
-        if not lift:
-            self.pluck(chord[0]+12,.16,.24,bright=.11)
+
 
     def landing(self,delta,interval=.54):
         chord=voicing(self.step)
@@ -171,6 +200,12 @@ class Instrument:
             self.pluck(chord[0]+12,.11,.42)
     def block(self,n):
         mix=[0.]*n
+        for _ in range(len(self.impacts)):
+            clip,pos=self.impacts.popleft()
+            for i in range(min(n,len(clip)-pos)):
+                mix[i]+=clip[pos+i]
+            if pos+n<len(clip):
+                self.impacts.append((clip,pos+n))
         for _ in range(len(self.notes)):
             f,level,length,pos,timbre=self.notes.popleft()
             clip=plucked(f,length,timbre)

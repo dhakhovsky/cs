@@ -49,3 +49,8 @@ class LiveMovement(unittest.TestCase):
             paint(canvas,Mock(),1,steer,['D'])
             self.assertIn((320,85,320+length,85),[c.args for c in canvas.create_line.call_args_list])
         self.assertEqual(panel.view(3)['steer']['needle'],22)
+
+    def test_idle_hides_only_the_readout(self):
+        label=Mock()
+        paint(Mock(),label,1,Steering().view(0),[])
+        self.assertEqual([c.args[2] for c in label.call_args_list if c.args[1]>=202],['KEY','MOUSE'])

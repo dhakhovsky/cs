@@ -59,7 +59,7 @@ class MusicalHud(unittest.TestCase):
         a=Synth()
         a.change(20)
         self.assertTrue(a.instrument.space.voices)
-        notes=list(a.instrument.notes)[-4:-1]
+        notes=list(a.instrument.notes)[-3:]
         self.assertTrue(notes[0][0]>notes[1][0]>notes[2][0])
 
     def test_strafe_image(self):
@@ -155,3 +155,18 @@ class MusicalHud(unittest.TestCase):
         self.assertEqual([p[0] for p in pad.parts],[60,57,53])
         block(3*RATE)
         self.assertFalse(any(block(480)))
+
+    def test_launch_builds_only_on_net_gain(self):
+        from harmony import bounce
+        a=Synth()
+        energy=lambda clip: sum(x*x for x in clip)
+        levels=[energy(bounce(True,i)) for i in range(6)]
+        self.assertTrue(all(x<y for x,y in zip(levels,levels[1:])))
+        for stage in range(1,8):
+            a.change(8,4)
+            a.instrument.sparkle(True)
+            self.assertIs(a.instrument.impacts[-1][0],bounce(True,min(stage,5)))
+        a.change(8,-2)
+        self.assertIs(a.instrument.impacts[-1][0],bounce(False,0))
+        a.instrument.sparkle(True)
+        self.assertIs(a.instrument.impacts[-1][0],bounce(True,0))

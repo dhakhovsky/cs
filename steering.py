@@ -114,8 +114,9 @@ def paint(canvas,label,s,steer,keys,gap=0):
     side='LEFT' if m<0 else 'RIGHT' if m else 'VERTICAL'
     direction='↑' if a and a>0 else '↓'
     text='MOUSE' if a is None else f'{side}  {tilt}°'+(direction if tilt else '')
-    label(320,202+gap,text,tint,16)
-    label(320,221+gap,steer['state'],tint,15)
+    if steer["state"] != "IDLE":
+        label(320,202+gap,text,tint,16)
+        label(320,221+gap,steer['state'],tint,15)
     for y,title in [(240+gap,'KEY'),(252+gap,'MOUSE')]:
         label(203,y,title,white,10)
         line([230,y,410,y],ink,10)
