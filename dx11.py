@@ -7,7 +7,7 @@ import time
 import os
 import queue
 import multiprocessing as mp
-from gpu_scene import Scene, CELL, GLYPHS
+from gpu_scene import Scene, CELL, EM, GLYPHS
 
 P=C.c_void_p
 I=C.c_int32
@@ -64,7 +64,7 @@ def font_atlas(g,device):
     side=CELL*16
     bmp=Bitmap(g,side,side)
     C.memset(bmp.bits,0,side*side*4)
-    font=P(g.CreateFontW(-48,0,0,0,700,0,0,0,1,0,0,4,0,'Segoe UI'))
+    font=P(g.CreateFontW(-EM,0,0,0,700,0,0,0,1,0,0,4,0,'Segoe UI'))
     old=P(g.SelectObject(bmp.dc,font))
     try:
         widths=[]

@@ -88,8 +88,9 @@ class Instrument:
         side,match,index=event
         if match:
             n=PHRASE[index]
-            self.pluck(n,.21,.49,bright=.28 if side==1 else .16)
-            self.pluck(n+12,.065,.36,.078)
+            self.space.band.strafe(n,side)
+            self.pluck(n,.074,.49,bright=.28 if side==1 else .16)
+            self.pluck(n+12,.033,.36,.078)
         else:
             self.pluck(50,.17,.1,bright=.04)
     def sparkle(self,lift,delta=0):
@@ -202,7 +203,7 @@ class Space:
             c.append(left[i]+.35*(x+y-z-w))
             d.append(right[i]+.35*(x-y-z+w))
             fade=min(1,max(0,self.remaining-i)/2400)
-            left[i]=fade*(left[i]+.14*(x+z))
-            right[i]=fade*(right[i]+.14*(y-w))
+            left[i]=fade*(left[i]+.18*(x+z))
+            right[i]=fade*(right[i]+.18*(y-w))
         self.remaining=max(0,self.remaining-n)
         return zip(left,right)

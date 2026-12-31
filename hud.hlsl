@@ -54,7 +54,29 @@ float4 PSMain(Vertex i) : SV_TARGET {
     } else if(kind==2) {
         float k=i.param.z;
         float2 uv=(float2(fmod(k,16.),floor(k/16.))+i.uv)/16.;
-        a=atlas.SampleLevel(linearClamp,uv,0).r;
+        // Each cell contains a 96 px grayscale glyph. Integrate the screen
+        // pixel footprint so thin strokes survive strong minification.
+        float2 stepUV=1.0/(16.0*i.size);
+        float2 lo=(float2(fmod(k,16.),floor(k/16.))+.01)/16.;
+        float2 hi=lo+.98/16.;
+        float coverage=0;
+        [unroll] for(int y=0;y<4;y++) {
+            [unroll] for(int x=0;x<4;x++) {
+                float2 p0=uv+((float2(x,y)-1.5)*.25)*stepUV;
+                coverage+=atlas.SampleLevel(linearClamp,clamp(p0,lo,hi),0).r;
+            }
+        }
+        coverage=saturate(coverage/16.);
+        float ink=smoothstep(.015,.97,coverage);
+        float shade=0;
+        [unroll] for(int j=-1;j<=1;j++) {
+            [unroll] for(int h=-1;h<=1;h++) {
+                float2 p1=uv+(float2(h,j)*1.05-float2(0,.65))*stepUV;
+                shade+=atlas.SampleLevel(linearClamp,clamp(p1,lo,hi),0).r;
+            }
+        }
+        float halo=saturate(shade*.16)*(1-ink);
+        return float4(i.tint.rgb*ink+float3(.012,.024,.04)*halo,ink+halo)*i.tint.a;
     } else if(kind==3) {
         float r=length(q);
         a=(exp2(-4*r*r)+.34*exp2(-120*pow(abs(r-i.param.z),2.)))*(1-smoothstep(.85,1.,r));

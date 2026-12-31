@@ -61,3 +61,29 @@ class MusicalHud(unittest.TestCase):
         self.assertTrue(a.instrument.space.voices)
         notes=list(a.instrument.notes)[-7::2][:3]
         self.assertTrue(notes[0][0]>notes[1][0]>notes[2][0])
+
+    def test_strafe_image(self):
+        from score import Ensemble
+        for side in (-1,1):
+            band=Ensemble()
+            band.strafe(72,side)
+            left,right=[0.]*2400,[0.]*2400
+            band.mix(left,right)
+            self.assertEqual(sum(map(abs,left))>sum(map(abs,right)),side<0)
+
+    def test_sustained_background(self):
+        from score import Atmosphere
+        bed=Atmosphere()
+        silence=bytes(480*4)
+        self.assertEqual(bed.mix(silence,1,False),silence)
+        bed.touch(1,1)
+        for _ in range(100):
+            pcm=bed.mix(silence,.75,False)
+        self.assertTrue(any(pcm))
+        self.assertEqual(bed.mix(silence,0,False),silence)
+        before=bed.level
+        bed.mix(silence,.75,True)
+        self.assertLess(bed.level,before)
+        for _ in range(150):
+            pcm=bed.mix(silence,.75,False)
+        self.assertEqual(pcm,silence)

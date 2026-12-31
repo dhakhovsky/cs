@@ -162,3 +162,11 @@ The default Windows renderer uses a Direct3D 11 hardware device and compiles hud
 The renderer animates between telemetry samples. CS_GPU_FPS sets a target from 30 to 144, default 120. The console reports measured overlay FPS every ten seconds of continuous visibility. This measures overlay submissions only. Windows presentation includes a copy back to a layered window. If game performance suffers, try CS_GPU_FPS=60. Use borderless or windowed CS. Exclusive fullscreen remains unsupported.
 
 The GPU draws one burst with 1,536 particles, smooth jump illumination, a short needle trail and two depths of code rain. The renderer is external to CS. No graphics SDK or additional Python package is required.
+
+### Reading the renderer
+
+The source line ends in DX11 for the hardware path or TK for the fallback. Both use slanted vector numerals with a slashed zero, smaller units and spaced captions. DX11 additionally filters glyph coverage at 16 points per pixel and blends a soft shadow. A missing rain reading now defaults to zero.
+
+Matched left strafes play a lower wooden note. Right strafes answer with a brighter crystal tone. Each has a quieter echo on the opposite side. A clean gain opens a pair of airy sustained voices behind the strings. F2 adjusts the complete mix.
+
+The atmospheric layer starts on a gesture or jump, sustains low D under shifting chords and adds stereo air. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.

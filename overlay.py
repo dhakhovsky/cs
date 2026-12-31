@@ -10,6 +10,7 @@ import queue
 import hop_fx
 import evolving
 import steering
+import lettering
 import harmony
 import time
 from game_copilot import Windows, KEYS
@@ -239,9 +240,10 @@ def draw(canvas,data,s,center=False):
     def stat(name,x,y,size=22):
         if name in metrics:
             value,color=metrics[name]
-            label(x,y,name,TEXT,15)
-            label(x,y+23,value,color,size)
-    stat('Speed',320,10,25)
+            caption='\u2009'.join(name.upper())
+            label(x,y,caption,'#c8dbe6',12)
+            lettering.figures(canvas,x+dx,y+22,value,color,size,s,label_steer)
+    stat('Speed',320,8,28)
     left,right=(42,598) if center else (114,526)
     row=78 if center else 53
     first=189 if center else 88
@@ -252,7 +254,7 @@ def draw(canvas,data,s,center=False):
         for i,name in enumerate(names):
             stat(name,x,first+i*row)
     stat('Last air A/D',left,last)
-    label(right,first+2*row,data['source'],GREEN,13)
+    label(right,first+2*row,data['source']+'  ·  '+data.get('renderer','TK'),GREEN,13)
     if data['gains']:
         peak=max(1,max(map(abs,data['gains'])))
         for i,v in enumerate(reversed(data['gains'])):
@@ -423,6 +425,10 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         demo.pause()
         return 2
 
+def live_view(panel,tracker,now,gpu,**settings):
+    return dict(panel.view(now),renderer='DX11' if gpu else 'TK',
+                rain=tracker.runs.rain(now),**settings)
+
 def run():
     dpi()
     win=Windows(capture=False)
@@ -523,7 +529,7 @@ def run():
                         hint=f'F2 Sound {volume:.0%}   F3 Visuals {intensity:.0%}'
                     if active:
                         last_recap=tracker.summary(now) or last_recap
-                    view=dict(panel.view(now),summary=last_recap,volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
+                    view=live_view(panel,tracker,now,gpu,summary=last_recap,volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
                     messages.put_nowait((bounds(win),corner,view) if active else False)
                     if stream:
                         row=dict(at=now,visible=active)

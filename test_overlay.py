@@ -97,7 +97,9 @@ class CenterHUD(unittest.TestCase):
             self.assertTrue(abs(x-320)>100 or abs(y-160)>30)
             labels.add(call.kwargs['text'])
         for name,value,_ in data['metrics']:
-            self.assertTrue({name,value}<=labels)
+            self.assertIn('\u2009'.join(name.upper()),labels)
+        self.assertIn('UPS',labels)
+        self.assertIn('TK',next(v for v in labels if 'DEMO +' in v))
 
     def test_ultrawide(self):
         from overlay import hud_scale

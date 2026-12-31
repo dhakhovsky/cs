@@ -5,7 +5,8 @@ from array import array
 import hop_fx
 
 GLYPHS=''.join(map(chr,range(32,127)))+'↑↓→←°·—−…↔✓×'
-CELL=64
+CELL=128
+EM=96
 
 @lru_cache(128)
 def rgb(color):
@@ -44,16 +45,20 @@ class Scene:
 
     def text(self,x,y,text,fill,size,limit=None,opacity=1):
         chars=[max(0,GLYPHS.find(c)) for c in str(text)]
-        total=sum(self.widths[c] for c in chars)
-        scale=min(size/48,(limit or 10000)/max(1,total))
-        x-=total*scale/2
-        for c in chars:
-            dx=self.widths[c]*scale
+        widths=[EM*.115 if ch=="\u2009" else self.widths[c] for ch,c in zip(str(text),chars)]
+        total=sum(widths)
+        scale=min(size/EM,(limit or 10000)/max(1,total))
+        x=round(x-total*scale/2)
+        y=round(y)
+        for c,advance in zip(chars,widths):
+            dx=advance*scale
             if c:
                 self.sprite(x+dx/2,y,CELL*scale,CELL*scale,fill,opacity,2,z=c)
             x+=dx
 
     def create_text(self,x,y,text,fill,font,**kw):
+        if fill=='#030609':
+            return  # One shader pass composites the glyph and its soft shadow.
         if kw.get('tags')=='rain':
             depth=self.depth
             self.sprite(x,y,22*depth,28*depth,fill,.12*depth,1)
@@ -71,7 +76,7 @@ class Scene:
         self.x=self.y=0
         if s<.4:
             return
-        if data['rain']:
+        if data.get('rain'):
             for self.depth,weight in ((.81,.43),(1.,1.)):
                 hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight)
         self.x,self.y=x-l,y-t

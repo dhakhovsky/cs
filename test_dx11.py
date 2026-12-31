@@ -33,7 +33,7 @@ class Graphics(unittest.TestCase):
         band=Ensemble()
         band.landing(0,25,4,.43)
         self.assertLess(band.beat,.54)
-        self.assertEqual(len(band.voices),7)
+        self.assertEqual(len(band.voices),9)
         left,right=[0.]*30000,[0.]*30000
         band.mix(left,right)
         self.assertNotEqual(left,right)
@@ -48,3 +48,18 @@ class Graphics(unittest.TestCase):
             gpu.probe()
         finally:
             gpu.close()
+
+    def test_live_sampler_payload(self):
+        from overlay import live_view
+        from evolving import Landings
+        p=Dashboard()
+        a=Landings()
+        data=live_view(p,a,1,True,summary=None,zoom=1,alpha=.6,intensity=1)
+        self.assertEqual(data['rain'],0)
+        self.assertEqual(data['renderer'],'DX11')
+        scene=Scene([52]*len(GLYPHS))
+        for legacy in (False,True):
+            if legacy:
+                del data['rain']
+            scene.frame((0,0,1920,1080),'center',data,1,0,layout,draw)
+            self.assertTrue(scene.items)
