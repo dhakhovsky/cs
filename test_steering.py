@@ -66,3 +66,26 @@ class LiveMovement(unittest.TestCase):
             paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=60),[])
             self.assertEqual(canvas.create_polygon.call_count,1)
             self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
+
+    def test_independent_side_discs_and_reversal(self):
+        from steering import discs
+        from gpu_scene import Scene
+        a=Steering()
+        a.add(0,'A',0,0)
+        self.assertEqual(a.view(0)['discs'],(0,0))
+        self.assertAlmostEqual(a.view(.0325)['discs'][0],.5)
+        a.add(.1,'AD',0,0)
+        a.add(.2,'D',0,0)
+        self.assertAlmostEqual(a.view(.325)['discs'][0],.5)
+        a.add(.325,'AD',0,0)
+        self.assertAlmostEqual(a.view(.325)['discs'][0],.5)
+        view=a.view(.45)
+        scene=Scene([])
+        discs(scene,1,view)
+        self.assertEqual([row[0] for row in scene.items],[320,228,412])
+        self.assertTrue(all(row[8]==6 and row[3]<row[2]*.4 for row in scene.items))
+        labels=Mock()
+        paint(Mock(),labels,1,view,'AD')
+        self.assertFalse(any(c.args[2] in ('A','D') for c in labels.call_args_list))
+        a.add(.5,'',0,0)
+        self.assertEqual(a.view(.76)['discs'],(0,0))

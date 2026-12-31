@@ -80,6 +80,9 @@ float4 PSMain(Vertex i) : SV_TARGET {
     } else if(kind==3) {
         float r=length(q);
         a=(exp2(-4*r*r)+.34*exp2(-120*pow(abs(r-i.param.z),2.)))*(1-smoothstep(.85,1.,r));
+    } else if(kind==6) {
+        float radial=length(q);
+        a=1-smoothstep(.94,1.,radial);
     } else if(kind==5) {
         float t=i.param.w>0 ? i.uv.y : 1-i.uv.y;
         float edge=abs(p.x-t*i.param.z)-(1-t)*abs(i.param.w);

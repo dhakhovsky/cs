@@ -40,6 +40,9 @@ class Scene:
             self.sprite((a+x)/2,(b+y)/2,length+width+8,width+8,fill,1,0,
                         math.atan2(b-y,a-x),width/2,length/2)
 
+    def disc(self,x,y,w,h,color,opacity):
+        self.sprite(x,y,w,h,color,opacity,6)
+
     def create_polygon(self,x,y,u,v,a,b,fill,**kw):
         # Rotate into the triangle's base frame. Pack apex offset and height sign.
         dx,dy=u-x,v-y
@@ -112,7 +115,7 @@ class Scene:
         age=data.get('jump_age')
         if age is not None and age+elapsed<.32:
             u=(age+elapsed)/.32
-            self.sprite(cx,cy,66*s,40*s,'#ffffff',1-u*u,3,z=.12+.76*math.sqrt(u))
+            self.sprite(cx,cy,66*s,66*steering.TILT*s,'#ffffff',1-u*u,3,z=.12+.76*math.sqrt(u))
         self.local=len(self.items)
         draw(self,dict(data,jump_age=None,steer=steer),s,corner=='center')
         self.x=self.y=0

@@ -285,6 +285,7 @@ class JumpPulse(unittest.TestCase):
         draw(c,p.view(.79),1)
         self.assertGreater(c.create_oval.call_count,12)
         for call in c.create_oval.call_args_list:
+            if call.kwargs.get("tags")=="steering_disc": continue
             self.assertLessEqual(call.args[2]-320,31)
         self.assertFalse(any('Wheel' in call.kwargs['text'] for call in c.create_text.call_args_list))
 

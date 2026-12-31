@@ -241,9 +241,10 @@ def draw(canvas,data,s,center=False):
     gap=320 if center else 0
     # Draw upper instruments in their original coordinates, then center
     # them horizontally. Only the trace and coaching text move down.
+    steering.discs(canvas,s,data['steer'])
     age=data.get('jump_age')
     if age is not None:
-        # Behind the steering needle, inside the innermost tick.
+        # Behind the steering needle, inside the center disc.
         radius=6+25*(1-(1-min(1,age/.085))**3)
         fade=min(1,(.32-age)/.235)
         for i in range(24,0,-1):
@@ -252,7 +253,7 @@ def draw(canvas,data,s,center=False):
             shade=round(105+150*light)
             pattern='' if light>.6 else 'gray75' if light>.38 else 'gray50' if light>.18 else 'gray25' if light>.07 else 'gray12'
             if light>.015:
-                canvas.create_oval((320-r)*s,(steering.DIAL_Y-.6*r)*s,(320+r)*s,(steering.DIAL_Y+.6*r)*s,
+                canvas.create_oval((320-r)*s,(steering.DIAL_Y-steering.TILT*r)*s,(320+r)*s,(steering.DIAL_Y+steering.TILT*r)*s,
                                    fill='#'+f'{shade:02x}'*3,outline='',stipple=pattern)
     steering.paint(canvas,label_steer,s,data['steer'],data['keys'],gap)
     if center:

@@ -8,6 +8,7 @@ class Steering:
         self.trail=deque()
         self.edges={}
         self.switch=None
+        self.fades=[(False,0.,0.),(False,0.,0.)]
         self.key=0
         self.motion=0
         self.x=self.y=0
@@ -28,6 +29,9 @@ class Steering:
 
     def add(self,t,keys,x,y):
         a,d='A' in keys,'D' in keys
+        for i,pressed in enumerate((a,d)):
+            if pressed!=self.fades[i][0]:
+                self.fades[i]=(pressed,t,opacity_at(self.fades[i],t))
         self.key=2 if a and d else int(d)-int(a)
         if self.key in (-1,1):
             self.edge('key',self.key,t)
@@ -64,12 +68,37 @@ class Steering:
                 if history and history[-1][0]==slot:
                     history.pop()
                 history.append((slot,key,motion))
-        return dict(angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
+        return dict(discs=tuple(opacity_at(f,t) for f in self.fades),angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
 
 DIAL_Y=65
+TILT=.39
+DEPTH=math.sqrt(1-TILT*TILT)
+DISC='#860e20'
+
+def opacity_at(fade,t):
+    down,start,initial=fade
+    u=min(1,max(0,(t-start)/(.065 if down else .25)))
+    return initial+(int(down)-initial)*u*u*(3-2*u)
+
+def discs(canvas,s,steer):
+    for dx,opacity in zip((0,-92,92),(.54,*(.78*v for v in steer['discs']))):
+        if opacity<=0:
+            continue
+        x,y=(320+dx)*s,DIAL_Y*s
+        r=39*s
+        if hasattr(type(canvas),'disc'):
+            canvas.disc(x,y,2*r,2*r*TILT,DISC,opacity)
+        else:
+            # Tk color-key windows approximate per-shape alpha with stipple.
+            if opacity<.055:
+                continue
+            pattern=min((.125,.25,.5,.75),key=lambda level:abs(level-opacity))
+            canvas.create_oval(x-r,y-r*TILT,x+r,y+r*TILT,fill=DISC,outline='',
+                               stipple='gray'+str(int(100*pattern)),tags='steering_disc')
+
 
 def needle_length(speed):
-    # The ticks end at 39. Reserve clearance for the speed and angle labels.
+    # The disc radius is 39. Reserve clearance for the speed and angle labels.
     return 12+min(48,max(0,speed)*.14) if speed is not None else 22
 
 LIFT=4
@@ -79,8 +108,8 @@ def project(angle,radius,height=0,side=0):
     rad=math.radians(angle)
     x=radius*math.cos(rad)-side*math.sin(rad)
     depth=radius*math.sin(rad)+side*math.cos(rad)
-    zoom=270/(270+.8*depth-.6*height)
-    return 320+x*zoom,DIAL_Y-(.6*depth+.8*height)*zoom
+    zoom=270/(270+DEPTH*depth-TILT*height)
+    return 320+x*zoom,DIAL_Y-(TILT*depth+DEPTH*height)*zoom
 
 def paint(canvas,label,s,steer,keys,gap=0):
     mint,red,gold,white,gray='#66ffcb','#ff615c','#ffd16d','#f5fbff','#91a6b9'
@@ -95,13 +124,6 @@ def paint(canvas,label,s,steer,keys,gap=0):
     tint=color(k,m)
     a=steer['angle']
     cx,cy=320,DIAL_Y
-    for side,key in [(-1,'A'),(1,'D')]:
-        active=key in keys
-        x=cx+side*105
-        line([x-9,cy,x+9,cy],ink,30)
-        label(x,cy,key,tint if active else gray,21 if active else 15)
-    rim=[v for deg in range(0,361,10) for v in project(deg,39)]
-    line(rim,white,1.5)
     if a is not None:
         length=steer.get("needle",22)
         blade=(*project(a,0,LIFT,-4),*project(a,0,LIFT,4),*project(a,length,LIFT))
