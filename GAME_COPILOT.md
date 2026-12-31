@@ -170,3 +170,5 @@ The source line ends in DX11 for the hardware path or TK for the fallback. Both 
 Matched left strafes play a lower wooden note. Right strafes answer with a brighter crystal tone. Each has a quieter echo on the opposite side. A clean gain opens a pair of airy sustained voices behind the strings. F2 adjusts the complete mix.
 
 The atmospheric layer starts on a gesture or jump, sustains low D under shifting chords and adds stereo air. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.
+
+Music uses four original themes in shuffled order. A pause over 1.6 seconds between musical inputs after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.

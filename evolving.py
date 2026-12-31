@@ -5,7 +5,7 @@ import random
 import threading
 import time
 from array import array
-from harmony import Instrument
+from harmony import Instrument, Session
 from run_summary import Runs
 from collections import deque
 
@@ -105,7 +105,6 @@ class Synth:
             net=delta
         if self.age>1.6:
             self.instrument.streak=0
-            self.instrument.step=0
             self.losses=0
         self.losses=self.losses+1 if net<0 else 0
         self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
@@ -216,6 +215,7 @@ class Audio:
         try:
             check(api.waveOutOpen(C.byref(handle),-1,fmt,0,0,0))
             synth=Synth()
+            session=Session()
             bed=Atmosphere()
             spacing=0
             buffers=[]
@@ -232,19 +232,21 @@ class Audio:
                         time.sleep(.002)
                     try:
                         if self.gestures:
+                            session.touch(synth.instrument,time.monotonic())
                             synth.instrument.gesture(self.gestures.popleft())
-                            bed.touch(synth.instrument.step,synth.instrument.streak)
+                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak)
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
                         spacing=max(0,spacing-1)
                         if self.pending and not spacing:
                             cue=self.pending.popleft()
+                            session.touch(synth.instrument,time.monotonic(),landing=cue is not None)
                             if cue is None:
                                 synth.instrument.sparkle(True)
                             else:
                                 synth.change(*cue)
-                            bed.touch(synth.instrument.step,synth.instrument.streak)
+                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak)
                             spacing=3
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.
@@ -253,6 +255,7 @@ class Audio:
                             bed=Atmosphere()
                         if synth.instrument.space.remaining:
                             synth.instrument=Instrument()
+                            session.last=None
                         synth.age=10
                         synth.cut_age=1
                         synth.level=0

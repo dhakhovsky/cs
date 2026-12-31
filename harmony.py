@@ -3,9 +3,47 @@ from collections import deque
 from functools import lru_cache
 from array import array
 import math
+import random
 
 from score import chord as voicing, Ensemble
 PHRASE=(69,72,77,74, 67,69,74,72, 77,81,79,72, 74,69,67,62)
+THEMES=(
+    PHRASE,
+    (77,74,69,67, 72,67,62,69, 74,77,72,69, 67,72,74,62),
+    (62,69,67,74, 72,77,69,81, 77,72,79,74, 69,67,72,74),
+    (81,77,79,72, 74,69,77,67, 69,74,62,67, 72,69,74,77),
+)
+
+class Session:
+    """A shuffled bag of themes with three related entrances per theme."""
+    def __init__(self,rng=None):
+        self.rng=rng or random.Random()
+        self.bag=[]
+        self.theme=None
+        self.take=0
+        self.last=None
+        self.played=False
+
+    def touch(self,player,now,landing=False):
+        if self.last is None or now-self.last>1.6:
+            if self.played:
+                self.take+=1
+            if self.theme is None or self.take>=3:
+                if not self.bag:
+                    self.bag=list(range(len(THEMES)))
+                    self.rng.shuffle(self.bag)
+                    if self.bag[-1]==self.theme:
+                        self.bag.reverse()
+                self.theme=self.bag.pop()
+                self.take=0
+            self.played=False
+            player.melody=THEMES[self.theme]
+            player.cursor=(0,4,8)[self.take]
+            player.step=((0,6,8,12)[self.theme]+(0,2,4)[self.take])%16
+            player.streak=0
+        self.played |= landing
+        self.last=now
+
 RATE=24000
 SIZE=4096
 SINE=tuple(math.sin(math.tau*i/SIZE) for i in range(SIZE))
@@ -66,19 +104,21 @@ def warm_notes():
             for f,_,length,_,timbre in player.notes:
                 plucked(f,length,timbre)
             player.notes.clear()
-    for index in range(len(PHRASE)):
-        for side in (-1,1):
+    for side in (-1,1):
+        for index in range(len(PHRASE)):
             player.gesture((side,True,index))
-        player.gesture((1,False,index))
-        for f,_,length,_,timbre in player.notes:
-            plucked(f,length,timbre)
-        player.notes.clear()
+            player.gesture((1,False,index))
+            for f,_,length,_,timbre in player.notes:
+                plucked(f,length,timbre)
+            player.notes.clear()
 
 class Instrument:
     def __init__(self):
         self.notes=deque(maxlen=40)
         self.space=Space()
         self.step=0
+        self.melody=PHRASE
+        self.cursor=0
         self.streak=0
     def pluck(self,midi,level,length,delay=0,bright=.2):
         self.space.remaining=int(1.38*RATE)
@@ -87,7 +127,8 @@ class Instrument:
     def gesture(self,event):
         side,match,index=event
         if match:
-            n=PHRASE[index]
+            n=self.melody[self.cursor]
+            self.cursor=(self.cursor+1)%len(self.melody)
             self.space.band.strafe(n,side)
             self.pluck(n,.074,.49,bright=.28 if side==1 else .16)
             self.pluck(n+12,.033,.36,.078)

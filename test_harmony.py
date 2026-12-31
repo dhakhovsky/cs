@@ -87,3 +87,26 @@ class MusicalHud(unittest.TestCase):
         for _ in range(150):
             pcm=bed.mix(silence,.75,False)
         self.assertEqual(pcm,silence)
+
+    def test_themes_across_sets(self):
+        from harmony import Session,THEMES
+        import random
+        session=Session(random.Random(17))
+        player=Instrument()
+        entries=[]
+        for i in range(15):
+            t=3*i
+            session.touch(player,t)
+            entries.append((session.theme,player.cursor,player.step))
+            player.gesture((-1,True,0))
+            session.touch(player,t+.5,landing=True)
+            self.assertEqual(player.cursor,entries[-1][1]+1)
+        self.assertEqual(len({v[0] for v in entries[:12]}),4)
+        for i in range(0,15,3):
+            group=entries[i:i+3]
+            self.assertEqual(len({v[0] for v in group}),1)
+            self.assertEqual(len({v[1] for v in group}),3)
+            self.assertEqual(len({v[2] for v in group}),3)
+            if i:
+                self.assertNotEqual(entries[i-1][0],entries[i][0])
+        self.assertEqual(len(set(THEMES)),4)
