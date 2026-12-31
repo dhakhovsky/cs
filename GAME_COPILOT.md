@@ -176,6 +176,6 @@ Music uses four original themes in shuffled order. A pause over 1.6 seconds betw
 
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The stereo slide and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
-The raised needle rotates above a tilted dial. The shadow marks the direction on the dial and the angle readout reports the original mouse angle. Its length increases linearly with live horizontal speed from 0 to 343 UPS and extends past the ticks on the dial plane above 193 UPS. At 343 UPS it reaches 1.54 times the dial radius and holds there to clear the surrounding labels. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
+A single solid pointer rotates over a thin oval. The angle readout reports the original mouse angle. Its length increases linearly with live horizontal speed from 0 to 343 UPS and extends past the rim on the dial plane above 193 UPS. At 343 UPS it reaches 1.54 times the dial radius and holds there to clear the surrounding labels. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
 
 The lead blends a centered voice with two slightly detuned voices on opposite sides. Its soft attack leaves room for the electronic launch.

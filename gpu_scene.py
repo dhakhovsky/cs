@@ -19,7 +19,6 @@ class Scene:
         self.items=[]
         self.alpha=1
         self.x=self.y=0
-        self.trail=[]
         self.angle=None
         self.last=None
 
@@ -104,20 +103,12 @@ class Scene:
         dt=now-self.last if self.last is not None else 1
         self.last=now
         if angle is None or dt>.12:
-            self.trail.clear()
             self.angle=angle
         if angle is not None:
             if self.angle is None or abs((angle-self.angle+180)%360-180)>85:
                 self.angle=angle
-                self.trail.clear()
             self.angle+=((angle-self.angle+180)%360-180)*(1-math.exp(-dt*85))
             steer['angle']=self.angle
-            self.trail.append((now,math.radians(self.angle),steer.get('needle',22)))
-        self.trail=[pair for pair in self.trail if now-pair[0]<.095][-12:]
-        for at,a,length in self.trail:
-            tx,ty=steering.project(math.degrees(a),length,steering.LIFT)
-            self.sprite(cx+(tx-320)*s,cy+(ty-steering.DIAL_Y)*s,18*s,18*s,
-                        '#cbf7ff',.19*(1-(now-at)/.095)*data['intensity'],1)
         age=data.get('jump_age')
         if age is not None and age+elapsed<.32:
             u=(age+elapsed)/.32

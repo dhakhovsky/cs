@@ -47,7 +47,7 @@ class LiveMovement(unittest.TestCase):
             self.assertAlmostEqual(steer['needle'],length)
             canvas=Mock()
             paint(canvas,Mock(),1,steer,['D'])
-            self.assertIn(project(0,length,LIFT),[c.args[-2:] for c in canvas.create_line.call_args_list])
+            self.assertIn(project(0,length,LIFT),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
         self.assertEqual(panel.view(3)['steer']['needle'],22)
 
     def test_idle_hides_only_the_readout(self):
@@ -64,5 +64,5 @@ class LiveMovement(unittest.TestCase):
             self.assertTrue(250<x<390 and 0<y<125)
             canvas=Mock()
             paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=60),[])
-            self.assertEqual(canvas.create_polygon.call_count,6)
+            self.assertEqual(canvas.create_polygon.call_count,1)
             self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
