@@ -71,23 +71,6 @@ class MusicalHud(unittest.TestCase):
             band.mix(left,right)
             self.assertEqual(sum(map(abs,left))>sum(map(abs,right)),side<0)
 
-    def test_sustained_background(self):
-        from score import Atmosphere
-        bed=Atmosphere()
-        silence=bytes(480*4)
-        self.assertEqual(bed.mix(silence,1,False),silence)
-        bed.touch(1,1)
-        for _ in range(100):
-            pcm=bed.mix(silence,.75,False)
-        self.assertTrue(any(pcm))
-        self.assertEqual(bed.mix(silence,0,False),silence)
-        before=bed.level
-        bed.mix(silence,.75,True)
-        self.assertLess(bed.level,before)
-        for _ in range(150):
-            pcm=bed.mix(silence,.75,False)
-        self.assertEqual(pcm,silence)
-
     def test_themes_across_sets(self):
         from harmony import Session,THEMES
         import random
@@ -124,27 +107,33 @@ class MusicalHud(unittest.TestCase):
         self.assertLess(energy(72000),energy(36000))
         self.assertEqual(samples[-1],(0.,0.))
 
-    def test_string_phrase_continues_across_inputs(self):
-        from score import Atmosphere
-        bed=Atmosphere()
-        for i in range(60):
-            bed.touch(1,1)
-            bed.mix(bytes(480*4),.75,False)
-        self.assertGreater(bed.cursor,2)
-        self.assertGreater(len(bed.voices),3)
-        a=Instrument()
-        a.sparkle(True)
-        self.assertLess(max(n[0] for n in a.notes)*24000/4096,440)
+    def test_unison_echo_preserves_notes_and_intervals(self):
+        from harmony import RATE,PARTS
+        player=Instrument()
+        player.melody=(69,69,77,72)
+        for i,frames in enumerate((960,4320,1440,0)):
+            player.gesture((1,True,i))
+            player.space.render([0.]*frames)
+        self.assertEqual([n for _,n,_ in player.space.voices],[57,57,65,60])
+        self.assertEqual([p for p,_,_ in player.space.voices],[6720,5760,1440,0])
+        self.assertTrue(all(delay>0 for delay,*_ in PARTS))
+        player.space.render([0.]*(2*RATE))
+        self.assertFalse(player.space.voices)
 
-    def test_backing_tracks_lead_and_ducks(self):
-        from score import Atmosphere
-        pitches=[]
-        for key in (50,65):
-            bed=Atmosphere()
-            bed.level=1.
-            bed.touch(1,2,key)
-            bed.mix(bytes(480*4),1,False)
-            self.assertLess(bed.level,.85)
-            self.assertEqual({v[-1] for v in bed.voices},{0,1,2,3})
-            pitches.append(bed.voices[0][0])
-        self.assertGreater(pitches[1],pitches[0])
+    def test_lift_and_landing_echo_the_exact_lead(self):
+        from harmony import RATE,SIZE
+        for lift in (False,True):
+            player=Instrument()
+            player.sparkle(lift)
+            for primary,echo in zip(player.notes,player.space.voices):
+                pos,note,gain=echo
+                self.assertAlmostEqual(primary[0]*RATE/SIZE,440*2**((note-69)/12))
+                self.assertEqual(primary[3],pos)
+                self.assertLess(gain,primary[1])
+
+    def test_no_independent_notes(self):
+        player=Instrument()
+        player.gesture((-1,False,0))
+        self.assertFalse(player.space.voices)
+        for _ in range(100):
+            self.assertFalse(any(l or r for l,r in player.space.render([0.]*480)))

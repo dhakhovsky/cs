@@ -195,7 +195,7 @@ class Audio:
 
     def stream(self):
         import struct
-        from score import warm, Atmosphere
+        from score import warm
         from harmony import warm_notes
         warm()
         warm_notes()
@@ -212,7 +212,6 @@ class Audio:
             check(api.waveOutOpen(C.byref(handle),-1,fmt,0,0,0))
             synth=Synth()
             session=Session()
-            bed=Atmosphere()
             spacing=0
             buffers=[]
             for _ in range(3):
@@ -229,8 +228,7 @@ class Audio:
                     try:
                         if self.gestures:
                             session.touch(synth.instrument,time.monotonic())
-                            lead=synth.instrument.gesture(self.gestures.popleft())
-                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak,lead)
+                            synth.instrument.gesture(self.gestures.popleft())
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
@@ -242,13 +240,10 @@ class Audio:
                                 synth.instrument.sparkle(True)
                             else:
                                 synth.change(*cue)
-                            bed.touch(synth.instrument.step+int(not session.played),synth.instrument.streak)
                             spacing=3
                     except IndexError:
                         pass  # The HUD muted and cleared queues between checks.
                     if not self.volume:
-                        if bed.remaining:
-                            bed=Atmosphere()
                         if synth.instrument.space.remaining:
                             synth.instrument=Instrument()
                             session.last=None
@@ -259,7 +254,7 @@ class Audio:
                         pcm=synth.block(self.volume)
                     else:
                         pcm=bytes(BLOCK*4)
-                    buf.raw=bed.mix(pcm,self.volume,synth.cut_age<.35 or (synth.losses and synth.age<.38))
+                    buf.raw=pcm
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))
         except OSError as error:

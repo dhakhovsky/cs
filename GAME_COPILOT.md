@@ -119,7 +119,7 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 Press A and move left, or D and move right, to play the next note. The live gesture layer works on the ground or in the air without a demo. Holding one key does not repeat the note. Sustained opposite movement produces a muted tap after 55 ms. Correct within 320 ms of the key press to resolve it. The phrase resets after 1.6 seconds without a match.
 
-Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Clean gains introduce stereo electric piano and soft wood accents timed to recent hops. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a lower chord tone. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
+Record a fresh gc_ demo for landing harmony. Two landings share each harmony in an eight-chord sequence. Bass and a soft kick follow landings. Gaining speed adds chord tones. A gain of 30 UPS or three consecutive gains unlocks the extended voicing. The third consecutive gain and later gains add a lower chord tone. A flat jump plays an octave and a loss moves to low, rougher tones. The double-buzz speed warning still takes priority. F2 controls the mix and F3 the visuals. No music files or network access are required.
 
 ### After a set
 
@@ -167,9 +167,9 @@ The GPU draws one burst with 1,536 particles, smooth jump illumination, a short 
 
 The source line ends in DX11 for the hardware path or TK for the fallback. Both use slanted vector numerals with a slashed zero, smaller units and spaced captions. DX11 additionally filters glyph coverage at 16 points per pixel and blends a soft shadow. A missing rain reading now defaults to zero.
 
-Matched left strafes play a lower wooden note. Right strafes answer with a muted piano tone. Each has a quieter echo on the opposite side. A clean gain opens a pair of airy sustained voices behind the strings. F2 adjusts the complete mix.
+Matched left strafes play a lower wooden note. Right strafes answer with a muted piano tone. Each has a quieter echo on the opposite side. F2 adjusts the complete mix.
 
-The atmospheric layer starts on a gesture or jump, plays a continuous legato viola melody supported by lower strings and cello. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.
+The backing parts only repeat strafe and jump notes triggered by player input or a detected hop. Loss and speed-cut warnings stay dry. Muting or losing focus clears playback.
 
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between musical inputs after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 
@@ -177,4 +177,4 @@ The music passes through a stereo hall with softened high-frequency reflections 
 
 The steering needle points along mouse movement. Its length increases linearly with live horizontal speed from 0 to 350 UPS and stays inside the tick marks at higher speeds. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
 
-The matched strafe note leads the mix. Backing strings answer the recent lead notes in thirds. A separate inner line moves to nearby chord tones while cello and short plucked accents enter at different times. The backing melody dips at each new lead attack and returns in the spaces between notes.
+Each lead note gets three quieter unison responses at 105, 335 and 545 ms. They preserve the pitch, order and timing of the original notes. There is no independent backing sequence or chord arpeggiator. The last response sustains under the hall decay.

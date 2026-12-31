@@ -90,10 +90,12 @@ def plucked(f,length,timbre):
 
 def warm_notes():
     from score import CHORDS
-    player=Instrument()
+    for n in set(PHRASE):
+        response(n-12)
     for notes in CHORDS:
-        bowed(notes[1:4])
-        bowed((notes[0]+12,notes[0]+19))
+        for n in notes[1:4]:
+            response(n)
+    player=Instrument()
     for step in range(2*len(CHORDS)):
         for delta in (-1,0,35):
             player.step=step
@@ -130,6 +132,7 @@ class Instrument:
             n=self.melody[self.cursor]
             self.cursor=(self.cursor+1)%len(self.melody)
             self.space.band.strafe(n,side)
+            self.space.follow(n-12,.052)
             self.pluck(n-12,.074,.49,bright=.08)
             return n-12
         else:
@@ -141,12 +144,12 @@ class Instrument:
         for j,n in enumerate(tones):
             delay=(0,.046,.098)[j]
             self.pluck(n,gain*(1-.17*j),.36,delay,.08)
+            self.space.follow(n,gain*.24,delay)
         if not lift:
             self.pluck(chord[0]+12,.16,.24,bright=.11)
 
     def landing(self,delta,interval=.54):
         chord=voicing(self.step)
-        self.space.swell(chord,delta)
         self.step+=1
         power=min(1,abs(delta)/60)
         self.streak=self.streak+1 if delta>0 else 0
@@ -194,26 +197,33 @@ def halo(canvas,s,event,age,intensity):
 BOW=tuple(.55*SINE[i]+.25*SINE[2*i%SIZE]+.13*SINE[3*i%SIZE]
           +.07*SINE[5*i%SIZE]+.04*SINE[7*i%SIZE] for i in range(SIZE))
 
-@lru_cache(24)
-def bowed(notes):
-    steps=[SIZE*440*2**((n-69)/12)/RATE for n in notes]
-    left,right=array('f'),array('f')
-    for i in range(round(1.06*RATE)):
-        t=i/RATE
-        env=min(1,t/.145,max(0,(1.06-t)/.70))
-        l=r=0.
-        for j,step in enumerate(steps):
-            phase=i*step
-            l+=BOW[int(phase*.997+721*j)&4095]
-            r+=BOW[int(phase*1.003+721*j+231)&4095]
-        left.append(l*env)
-        right.append(r*env)
+# Unison echoes. Identical timing for every pitch preserves the player's rhythm.
+# delay, attack, duration, stereo pan, relative level, harmonic weights
+PARTS=((.105,.065,.56,-.48,1.,(.72,.19,.09)),
+       (.335,.012,.39,.52,.64,(.86,.11,.03)),
+       (.545,.135,1.03,.08,.59,(.59,.27,.14)))
+
+@lru_cache(48)
+def response(note):
+    f=SIZE*440*2**((note-69)/12)/RATE
+    size=round(max(delay+duration for delay,_,duration,*_ in PARTS)*RATE)
+    left=array('f',[0.])*size
+    right=array('f',[0.])*size
+    for delay,attack,duration,pan,gain,(a,b,c) in PARTS:
+        start=round(delay*RATE)
+        for i in range(round(duration*RATE)):
+            t=i/RATE
+            p=int(i*f)
+            env=min(1,t/attack)*((duration-t)/duration)**1.6
+            v=gain*env*(a*SINE[p&4095]+b*SINE[(2*p)&4095]+c*SINE[(3*p)&4095])
+            left[start+i]+=v*(1-pan)
+            right[start+i]+=v*(1+pan)
     return left,right
 
 class Space:
     def __init__(self):
         self.band=Ensemble()
-        self.voices=deque(maxlen=3)
+        self.voices=deque(maxlen=36)
         self.lines=[deque([0.]*n) for n in (743,953,1171,1481)]
         self.remaining=0
         self.diffusers=[deque([0.]*n) for n in (211,307,379,463)]
@@ -221,22 +231,21 @@ class Space:
         self.echo_r=deque([0.]*7290)
         self.filters=(0.,)*6
 
-    def swell(self,chord,delta):
-        notes=chord[1:4] if delta>=0 else (chord[0]+12,chord[0]+19)
-        self.voices.append((0,bowed(notes),.033+.014*min(1,abs(delta)/60)))
+    def follow(self,note,gain,delay=0):
+        self.voices.append((-round(delay*RATE),note,gain))
 
     def render(self,dry):
         n=len(dry)
         left=dry.copy()
         right=dry.copy()
         for _ in range(len(self.voices)):
-            pos,clip,gain=self.voices.popleft()
-            l,r=clip
-            for i in range(min(n,len(l)-pos)):
+            pos,note,gain=self.voices.popleft()
+            l,r=response(note)
+            for i in range(max(0,-pos),min(n,len(l)-pos)):
                 left[i]+=gain*l[pos+i]
                 right[i]+=gain*r[pos+i]
             if pos+n<len(l):
-                self.voices.append((pos+n,clip,gain))
+                self.voices.append((pos+n,note,gain))
         self.band.mix(left,right)
         # Early reflections scatter the attack. A damped feedback network
         # sustains the hall while the separate cross-delay alternates ears.

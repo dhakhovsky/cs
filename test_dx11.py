@@ -33,7 +33,8 @@ class Graphics(unittest.TestCase):
         band=Ensemble()
         band.landing(0,25,4,.43)
         self.assertLess(band.beat,.54)
-        self.assertEqual(len(band.voices),9)
+        self.assertEqual(len(band.voices),2)
+        band.strafe(69,-1)
         left,right=[0.]*30000,[0.]*30000
         band.mix(left,right)
         self.assertNotEqual(left,right)
