@@ -146,7 +146,7 @@ The centered HUD reserves an unmarked circle around the crosshair. At 1080p and 
 
 On a positive net hop, one large silver firework expands from the crosshair and dissolves over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. The GPU blends individual particles at up to 10% opacity. The fallback uses a separate 10% opacity layer. Bursts are spaced at least six seconds apart and never overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
 
-Three consecutive net gains start translucent green code rain around the crosshair. Each further gain adds streams up to nine consecutive gains. A flat or losing hop resets the streak. The rain ends when the recap opens. F3 also controls the rain.
+Three consecutive net gains start faint green symbols falling along both screen edges. Each gain adds a band farther inward through nine gains, keeping the middle 24% of the screen clear. A flat or losing hop resets the streak. F3 controls the density.
 
 ### Clean gains
 
@@ -162,7 +162,7 @@ The optional Windows GPU renderer uses a Direct3D 11 hardware device and compile
 
 The renderer animates between telemetry samples. CS_GPU_FPS sets a target from 30 to 144, default 120. The console reports measured overlay FPS every ten seconds of continuous visibility. This measures overlay submissions only. Windows presentation includes a copy back to a layered window. If game performance suffers, try CS_GPU_FPS=60. Use borderless or windowed CS. Exclusive fullscreen remains unsupported.
 
-The GPU draws one burst with 1,536 particles, smooth jump illumination, a short needle trail and two depths of code rain. The renderer is external to CS. No graphics SDK or additional Python package is required.
+The GPU draws one burst with 1,536 particles, smooth jump illumination, a translucent steering disc and two depths of code rain. The renderer is external to CS. No graphics SDK or additional Python package is required.
 
 ### Reading the renderer
 

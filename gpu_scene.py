@@ -81,8 +81,8 @@ class Scene:
             return  # One shader pass composites the glyph and its soft shadow.
         if kw.get('tags')=='rain':
             depth=self.depth
-            self.sprite(x,y,22*depth,28*depth,fill,.12*depth,1)
-            self.text(x,y,text,fill,abs(font[1]),opacity=.58*depth)
+            self.sprite(x,y,22*depth,28*depth,fill,.035*depth,1)
+            self.text(x,y,text,fill,abs(font[1]),opacity=.25*depth)
         else:
             self.text(x,y,text,fill,abs(font[1]))
 
@@ -98,7 +98,7 @@ class Scene:
             return
         if data.get('rain'):
             for self.depth,weight in ((.81,.43),(1.,1.)):
-                hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight)
+                hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight,layer=int(self.depth<1))
         self.x,self.y=x-l,y-t
         cx,cy=(400 if corner=='center' else 320)*s,steering.DIAL_Y*s
         steer=data['steer'].copy()

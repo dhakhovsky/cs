@@ -157,6 +157,26 @@ class Fireworks(unittest.TestCase):
             c.create_line.assert_not_called()
 
 class StreakRain(unittest.TestCase):
+    def test_stable_bands(self):
+        for w,h,scale in [(1920,1080,1),(1024,768,.8),(3440,1440,2)]:
+            previous=set()
+            for streak in range(3,10):
+                canvas=Mock()
+                fx.rain(canvas,w,h,scale,streak,2,1)
+                points={c.args for c in canvas.create_text.call_args_list}
+                self.assertTrue(previous < points)
+                left=min(x for x,y in points)
+                right=max(x for x,y in points)
+                self.assertLess(left,.06*w)
+                self.assertGreater(right,.94*w)
+                inset=max(min(x,w-x) for x,y in points)
+                self.assertLess(inset,.38*w)
+                if previous:
+                    self.assertGreater(inset,max(min(x,w-x) for x,y in previous))
+                else:
+                    self.assertLess(inset,.07*w)
+                previous=points
+
     def test_net_streak(self):
         from run_summary import Runs
         from types import SimpleNamespace
@@ -166,7 +186,7 @@ class StreakRain(unittest.TestCase):
             self.assertEqual(r.rain(t+.1),3 if t==3 else 0)
             self.assertEqual(r.rain(t+.7),0)
 
-    def test_ring(self):
+    def test_edge_rain(self):
         c=Mock()
         fx.rain(c,1920,1080,1,2,1,1)
         fx.rain(c,1920,1080,1,7,1,0)

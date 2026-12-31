@@ -138,24 +138,33 @@ def fireworks(canvas,width,height,delta,age,intensity,seed):
                                       a-radius*.8,b,a-core,b-core,
                                       fill='#ffffff',outline='',tags='sparks')
 
-def rain(canvas,width,height,s,streak,now,intensity):
-    """Independent vertical streams in an annulus around the aim point."""
+def rain(canvas,width,height,s,streak,now,intensity,layer=0):
+    """Add bands from both screen edges without relocating existing streams."""
     if streak<3 or not intensity:
         return
     glyphs='01ABCDEF79<>:+*#%/='
     colors=('#aaffda','#53eaa4','#25bd82','#168765','#13634e')
-    count=round((12+min(6,streak-3)*4)*intensity)
-    rng=random.Random(472)
+    rng=random.Random(472+layer)
     font=('Consolas',-max(6,round(13*s)),'bold')
-    for i in range(count):
-        x=(1 if i%2 else -1)*rng.uniform(145,305)
-        speed=rng.uniform(83,161)
-        head=(now*speed+rng.uniform(0,640))%640-284
-        for k,color in enumerate(colors):
-            y=head-k*15
-            # Leave the instrument dial and lower timing trace unobstructed.
-            if x*x+y*y<244**2 or x*x+y*y>315**2 or (abs(x)<122 and abs(y)>175):
-                continue
-            glyph=glyphs[(i*3+k*7+int(now*5))%len(glyphs)]
-            canvas.create_text(width/2+x*s,height/2+y*s,text=glyph,font=font,
-                               fill=color,stipple='gray75' if k<2 else 'gray50',tags='rain')
+    margin=max(5,9*s)
+    band=(width*.38-margin)/7
+    if band<=0:
+        return
+    lanes=max(1,round(3*intensity))
+    spacing=15*s
+    for level in range(min(7,streak-2)):
+        for lane in range(lanes):
+            for side in (-1,1):
+                inset=margin+band*(level+(lane+rng.uniform(.05,.8))/lanes)
+                x=inset if side<0 else width-inset
+                speed=rng.uniform(83,161)*s
+                period=height+len(colors)*spacing
+                head=(now*speed+rng.random()*period)%period
+                seed=rng.randrange(len(glyphs))
+                for k,color in enumerate(colors):
+                    y=head-k*spacing
+                    if y<0 or y>height:
+                        continue
+                    glyph=glyphs[(seed+k*7+int(now*5))%len(glyphs)]
+                    canvas.create_text(x,y,text=glyph,font=font,fill=color,
+                                       stipple='gray25' if k<2 else 'gray12',tags='rain')
