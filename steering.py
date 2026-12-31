@@ -153,5 +153,3 @@ def paint(canvas,label,s,steer,keys,gap=0):
     if lag is not None:
         msg='TOGETHER' if not lag else ('KEY FIRST' if lag>0 else 'MOUSE FIRST')+f'  {abs(lag)} ms'
         label(320,265+gap,msg,white,11)
-    for x,key in [(215,'W'),(425,'S')]:
-        label(x,cy-39,key,mint if key in keys else gray,14)

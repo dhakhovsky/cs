@@ -98,15 +98,24 @@ def glint(age,v,angle,lifetime):
     phase=angle+math.tau*age*(1.1+3*(lifetime-.78))
     return max(0.,math.sin(phase))**3 * min(1.,v*10,(1-v)*3)
 
+def burst_origin(width,height,seed):
+    """Keep each launch fixed for its lifetime, including across renderers."""
+    rng=random.Random(seed)
+    inset=rng.uniform(.09,.19)
+    edge=inset if rng.random()<.5 else 1-inset
+    if rng.random()<.8:
+        return width*edge,height*rng.uniform(.22,.74)
+    return width*rng.uniform(.25,.75),height*edge
+
 def fireworks(canvas,width,height,delta,age,intensity,seed):
-    """One translucent bloom expanding from the crosshair."""
+    """One translucent bloom expanding from the screen perimeter."""
     if not 0<=age<FIRE_TIME or not intensity or delta<=0:
         return
     power=strength(delta)*intensity
     rng=random.Random(seed)
     short=min(width,height)
     palette=('#cecece','#ababab','#eeeeee')
-    x,y=width/2,height/2
+    x,y=burst_origin(width,height,seed)
     u=age/FIRE_TIME
     count=24+round(16*power)
     reach=math.hypot(width,height)*(.46*intensity+.24*power)

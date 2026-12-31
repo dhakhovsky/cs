@@ -139,16 +139,31 @@ class SpeedLoss(unittest.TestCase):
         self.assertTrue(any(a.block(1)))
 
 class Fireworks(unittest.TestCase):
-    def test_single_centered_bloom(self):
+    def test_peripheral_bloom(self):
         canvas=Mock()
         fx.fireworks(canvas,1920,1080,36,.1,1,123)
         for call in canvas.create_line.call_args_list:
-            self.assertEqual(call.args[:2],(960,540))
+            self.assertEqual(call.args[:2],fx.burst_origin(1920,1080,123))
         canvas.reset_mock()
         fx.fireworks(canvas,1920,1080,36,2.9,1,123)
         calls=canvas.create_line.call_args_list
-        self.assertTrue(any(c.args[0]<300 for c in calls))
-        self.assertTrue(any(c.args[0]>1620 for c in calls))
+        start=fx.burst_origin(1920,1080,123)[0]
+        self.assertTrue(any((c.args[2]-960)*(start-960)<0 for c in calls))
+
+    def test_gpu_and_fallback_origins_agree(self):
+        from gpu_scene import Scene
+        scene=Scene([])
+        sides=0
+        for seed in range(100):
+            x,y=fx.burst_origin(1920,1080,seed)
+            side=abs(x-960)>.3*1920
+            sides+=side
+            self.assertTrue(side or abs(y-540)>.3*1080)
+            at=seed/1000
+            for buf,_ in scene.batches(1920,1080,[(at,36)],at+.1,1):
+                self.assertAlmostEqual(buf[4],x,places=3)
+                self.assertAlmostEqual(buf[5],y,places=3)
+        self.assertTrue(65<sides<95)
 
     def test_no_burst(self):
         for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,4.81,1)]:

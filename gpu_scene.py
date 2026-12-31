@@ -129,7 +129,7 @@ class Scene:
             u=(now-at)/hop_fx.FIRE_TIME
             if 0<=u<1:
                 reach=math.hypot(w,h)*(.46+.24*hop_fx.strength(net))*intensity
-                sprite=[w/2,h/2,reach,max(.6,h/1080),1,1,1,.10,4,0,0,0]
+                sprite=[*hop_fx.burst_origin(w,h,int(at*1000)),reach,max(.6,h/1080),1,1,1,.10,4,0,0,0]
                 for i in (0,768):
                     yield array('f',[w,h,u,int(at*1000)%4096+i]+sprite*768),768
         for i in range(0,len(self.items),1024):

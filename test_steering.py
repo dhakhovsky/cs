@@ -85,8 +85,8 @@ class LiveMovement(unittest.TestCase):
         self.assertEqual([row[0] for row in scene.items],[320,182,458])
         self.assertTrue(all(row[8]==6 and row[3]<row[2]*.4 for row in scene.items))
         labels=Mock()
-        paint(Mock(),labels,1,view,'AD')
-        self.assertFalse(any(c.args[2] in ('A','D') for c in labels.call_args_list))
+        paint(Mock(),labels,1,view,'WASD')
+        self.assertFalse(any(c.args[2] in ('W','A','S','D') for c in labels.call_args_list))
         a.add(.5,'',0,0)
         self.assertEqual(a.view(.76)['discs'],(0,0))
 
