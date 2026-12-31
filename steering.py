@@ -66,6 +66,10 @@ class Steering:
                 history.append((slot,key,motion))
         return dict(angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
 
+def needle_length(speed):
+    # Reserve space for the arrowhead at rest and the dial ticks at full scale.
+    return 12+20*min(1,max(0,speed)/350) if speed is not None else 22
+
 def paint(canvas,label,s,steer,keys,gap=0):
     mint,red,gold,white,gray='#66ffcb','#ff615c','#ffd16d','#f5fbff','#91a6b9'
     ink='#071722'
@@ -95,9 +99,13 @@ def paint(canvas,label,s,steer,keys,gap=0):
         line(pts,ink,4)
         line(pts,white if major else gray,2 if major else 1)
     if a is not None:
-        tip=point(a,33)
+        length=steer.get("needle",22)
+        tip=point(a,length)
         shaft=[cx,cy,*tip]
-        head=[*point(a-23,21),*tip,*point(a+23,21)]
+        back=length-min(10,length*.48)
+        wing=math.degrees(math.atan2(4.5,back))
+        radius=math.hypot(back,4.5)
+        head=[*point(a-wing,radius),*tip,*point(a+wing,radius)]
         for path in (shaft,head):
             line(path,ink,8)
             line(path,tint,4)

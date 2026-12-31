@@ -178,7 +178,9 @@ class Dashboard:
             effect=self.effect
         fire=[f for f in self.fire if 0<=t-f[0]<hop_fx.FIRE_TIME]
         age=t-self.jump_at if self.jump_at is not None else None
-        return dict(jump_age=age if age is not None and 0<=age<.32 else None,fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=self.steering.view(t),effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
+        steer=self.steering.view(t)
+        steer['needle']=steering.needle_length(self.latest['last_speed'] if live and self.latest else None)
+        return dict(jump_age=age if age is not None and 0<=age<.32 else None,fire=fire,halo=self.halo if self.halo and t-self.halo[0]<.36 else None,steer=steer,effect=effect,source='DEMO + INPUT' if live else 'LAST DEMO' if retained else 'INPUT ONLY',metrics=metrics,
                     keys=self.keys,mouse=(x,y,w),cue=cue,gains=list(self.gains) if self.latest else [])
 
 def dpi():

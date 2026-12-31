@@ -36,3 +36,16 @@ class LiveMovement(unittest.TestCase):
         a.add(0,'A',-10,0)
         a.add(1,'D',10,0)
         self.assertIsNone(a.view(1)['mouse_after_key_ms'])
+
+    def test_needle_tracks_live_speed(self):
+        from overlay import Dashboard
+        panel=Dashboard()
+        panel.inputs(0,['D'],10,0,0)
+        for speed,length in [(0,12),(175,22),(280,28),(350,32),(500,32),(70,16)]:
+            panel.report(0,dict(last_speed=speed,peak_speed=speed,hops=[]))
+            steer=panel.view(0)['steer']
+            self.assertEqual(steer['needle'],length)
+            canvas=Mock()
+            paint(canvas,Mock(),1,steer,['D'])
+            self.assertIn((320,85,320+length,85),[c.args for c in canvas.create_line.call_args_list])
+        self.assertEqual(panel.view(3)['steer']['needle'],22)
