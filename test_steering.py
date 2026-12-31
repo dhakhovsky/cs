@@ -41,14 +41,14 @@ class LiveMovement(unittest.TestCase):
         from overlay import Dashboard
         panel=Dashboard()
         panel.inputs(0,['D'],10,0,0)
-        for speed,length in [(0,12),(200,40),(250,47),(300,54),(350,60),(500,60),(100,26)]:
+        for speed,length in [(0,26),(200,74),(250,86),(300,98),(350,110),(500,110),(100,50)]:
             panel.report(0,dict(last_speed=speed,peak_speed=speed,hops=[]))
             steer=panel.view(0)['steer']
             self.assertAlmostEqual(steer['needle'],length)
             canvas=Mock()
             paint(canvas,Mock(),1,steer,['D'])
             self.assertIn(project(0,length,LIFT),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
-        self.assertEqual(panel.view(3)['steer']['needle'],22)
+        self.assertEqual(panel.view(3)['steer']['needle'],26)
 
     def test_idle_hides_only_the_readout(self):
         label=Mock()
@@ -60,10 +60,10 @@ class LiveMovement(unittest.TestCase):
         self.assertLess(project(0,0,LIFT)[1],DIAL_Y)
         self.assertGreater(project(-90,39)[1]-DIAL_Y,DIAL_Y-project(90,39)[1])
         for angle in range(-180,180,5):
-            x,y=project(angle,60,LIFT)
-            self.assertTrue(250<x<390 and 0<y<125)
+            x,y=project(angle,110,LIFT)
+            self.assertTrue(200<x<440 and 0<y<130)
             canvas=Mock()
-            paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=60),[])
+            paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=110),[])
             self.assertEqual(canvas.create_polygon.call_count,1)
             self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
 
@@ -82,7 +82,7 @@ class LiveMovement(unittest.TestCase):
         view=a.view(.45)
         scene=Scene([])
         discs(scene,1,view)
-        self.assertEqual([row[0] for row in scene.items],[320,228,412])
+        self.assertEqual([row[0] for row in scene.items],[320,182,458])
         self.assertTrue(all(row[8]==6 and row[3]<row[2]*.4 for row in scene.items))
         labels=Mock()
         paint(Mock(),labels,1,view,'AD')
@@ -107,3 +107,16 @@ class LiveMovement(unittest.TestCase):
             a.add(.25,'',0,0)
             self.assertEqual(frame(.375),[(18,.39)])
             self.assertEqual(frame(.5),[])
+
+    def test_mouse_only_reach_and_live_override(self):
+        from overlay import Dashboard
+        from steering import DIAL_Y,needle_length
+        panel=Dashboard()
+        for t,dx,reach in [(0,2,31.6),(.1,15,68),(.2,30,110)]:
+            panel.inputs(t,['D'],dx,0,0)
+            self.assertAlmostEqual(panel.view(t)['steer']['needle'],reach)
+        panel.report(.2,dict(last_speed=0,peak_speed=0,hops=[]))
+        self.assertEqual(panel.view(.2)['steer']['needle'],26)
+        for angle in range(360):
+            x,y=project(angle,needle_length(300),LIFT)
+            self.assertGreater(((x-320)/39)**2+((y-DIAL_Y)/(39*.39))**2,1)

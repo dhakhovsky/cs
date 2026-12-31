@@ -81,7 +81,7 @@ def opacity_at(fade,t):
     return initial+(int(down)-initial)*u*u*(3-2*u)
 
 def discs(canvas,s,steer):
-    for dx,amount in zip((0,-92,92),(1,*steer['discs'])):
+    for dx,amount in zip((0,-138,138),(1,*steer['discs'])):
         opacity=.78*amount if dx else .54
         if opacity<=0:
             continue
@@ -98,9 +98,10 @@ def discs(canvas,s,steer):
                                stipple='gray'+str(int(100*pattern)),tags='steering_disc')
 
 
-def needle_length(speed):
-    # The disc radius is 39. Reserve clearance for the speed and angle labels.
-    return 12+min(48,max(0,speed)*.14) if speed is not None else 22
+def needle_length(speed,motion=0):
+    # In input mode only, use displacement over the last 40 ms, never estimated UPS.
+    growth=.24*speed if speed is not None else 2.8*motion
+    return 26+min(84,max(0,growth))
 
 LIFT=4
 
@@ -126,8 +127,9 @@ def paint(canvas,label,s,steer,keys,gap=0):
     a=steer['angle']
     cx,cy=320,DIAL_Y
     if a is not None:
-        length=steer.get("needle",22)
-        blade=(*project(a,0,LIFT,-4),*project(a,0,LIFT,4),*project(a,length,LIFT))
+        length=steer.get("needle",26)
+        half_width=6+length*.035
+        blade=(*project(a,0,LIFT,-half_width),*project(a,0,LIFT,half_width),*project(a,length,LIFT))
         canvas.create_polygon(*(v*s for v in blade),fill=tint,outline='')
     else:
         line([cx-1,cy,cx+1,cy],white,4)
@@ -151,5 +153,5 @@ def paint(canvas,label,s,steer,keys,gap=0):
     if lag is not None:
         msg='TOGETHER' if not lag else ('KEY FIRST' if lag>0 else 'MOUSE FIRST')+f'  {abs(lag)} ms'
         label(320,265+gap,msg,white,11)
-    for x,key in [(250,'W'),(390,'S')]:
+    for x,key in [(215,'W'),(425,'S')]:
         label(x,cy-39,key,mint if key in keys else gray,14)
