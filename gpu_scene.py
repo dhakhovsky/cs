@@ -3,6 +3,7 @@ import math
 from functools import lru_cache
 from array import array
 import hop_fx
+import steering
 
 GLYPHS=''.join(map(chr,range(32,127)))+'↑↓→←°·—−…↔✓×'
 CELL=128
@@ -80,7 +81,7 @@ class Scene:
             for self.depth,weight in ((.81,.43),(1.,1.)):
                 hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight)
         self.x,self.y=x-l,y-t
-        cx,cy=(400 if corner=='center' else 320)*s,85*s
+        cx,cy=(400 if corner=='center' else 320)*s,steering.DIAL_Y*s
         steer=data['steer'].copy()
         angle=steer['angle']
         dt=now-self.last if self.last is not None else 1

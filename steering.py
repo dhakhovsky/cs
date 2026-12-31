@@ -66,9 +66,11 @@ class Steering:
                 history.append((slot,key,motion))
         return dict(angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
 
+DIAL_Y=65
+
 def needle_length(speed):
-    # Reserve space for the arrowhead at rest and the dial ticks at full scale.
-    return 12+20*min(1,max(0,speed)/350) if speed is not None else 22
+    # The ticks end at 39. Reserve clearance for the speed and angle labels.
+    return 12+min(48,max(0,speed)*.14) if speed is not None else 22
 
 def paint(canvas,label,s,steer,keys,gap=0):
     mint,red,gold,white,gray='#66ffcb','#ff615c','#ffd16d','#f5fbff','#91a6b9'
@@ -82,13 +84,13 @@ def paint(canvas,label,s,steer,keys,gap=0):
     k,m=steer['key'],steer['mouse']
     tint=color(k,m)
     a=steer['angle']
-    cx,cy=320,85
+    cx,cy=320,DIAL_Y
     def point(deg,r):
         rad=math.radians(deg)
         return (cx+math.cos(rad)*r,cy-math.sin(rad)*r)
     for side,key in [(-1,'A'),(1,'D')]:
         active=key in keys
-        x=cx+side*83
+        x=cx+side*105
         line([cx+side*40,cy,x,cy],ink,5)
         line([cx+side*40,cy,x,cy],tint if active else gray,2)
         line([x-9,cy,x+9,cy],ink,30)
@@ -130,5 +132,5 @@ def paint(canvas,label,s,steer,keys,gap=0):
     if lag is not None:
         msg='TOGETHER' if not lag else ('KEY FIRST' if lag>0 else 'MOUSE FIRST')+f'  {abs(lag)} ms'
         label(320,265+gap,msg,white,11)
-    for x,key in [(245,'W'),(395,'S')]:
-        label(x,56,key,mint if key in keys else gray,14)
+    for x,key in [(250,'W'),(390,'S')]:
+        label(x,cy-39,key,mint if key in keys else gray,14)

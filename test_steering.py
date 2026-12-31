@@ -41,13 +41,13 @@ class LiveMovement(unittest.TestCase):
         from overlay import Dashboard
         panel=Dashboard()
         panel.inputs(0,['D'],10,0,0)
-        for speed,length in [(0,12),(175,22),(280,28),(350,32),(500,32),(70,16)]:
+        for speed,length in [(0,12),(200,40),(250,47),(300,54),(350,60),(500,60),(100,26)]:
             panel.report(0,dict(last_speed=speed,peak_speed=speed,hops=[]))
             steer=panel.view(0)['steer']
-            self.assertEqual(steer['needle'],length)
+            self.assertAlmostEqual(steer['needle'],length)
             canvas=Mock()
             paint(canvas,Mock(),1,steer,['D'])
-            self.assertIn((320,85,320+length,85),[c.args for c in canvas.create_line.call_args_list])
+            self.assertIn((320,65,320+length,65),[c.args for c in canvas.create_line.call_args_list])
         self.assertEqual(panel.view(3)['steer']['needle'],22)
 
     def test_idle_hides_only_the_readout(self):
