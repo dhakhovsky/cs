@@ -89,3 +89,21 @@ class LiveMovement(unittest.TestCase):
         self.assertFalse(any(c.args[2] in ('A','D') for c in labels.call_args_list))
         a.add(.5,'',0,0)
         self.assertEqual(a.view(.76)['discs'],(0,0))
+
+    def test_side_disc_size_tracks_opacity(self):
+        from steering import discs
+        from gpu_scene import Scene
+        for key in ('A','D'):
+            a=Steering()
+            def frame(t):
+                scene=Scene([])
+                discs(scene,1,a.view(t))
+                self.assertEqual(scene.items[0][2],78)
+                return [(row[2],row[7]) for row in scene.items[1:]]
+            a.add(0,key,0,0)
+            self.assertEqual(frame(0),[])
+            self.assertEqual(frame(.0325),[(18,.39)])
+            self.assertEqual(frame(.1),[(36,.78)])
+            a.add(.25,'',0,0)
+            self.assertEqual(frame(.375),[(18,.39)])
+            self.assertEqual(frame(.5),[])

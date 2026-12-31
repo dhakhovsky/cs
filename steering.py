@@ -81,11 +81,12 @@ def opacity_at(fade,t):
     return initial+(int(down)-initial)*u*u*(3-2*u)
 
 def discs(canvas,s,steer):
-    for dx,opacity in zip((0,-92,92),(.54,*(.78*v for v in steer['discs']))):
+    for dx,amount in zip((0,-92,92),(1,*steer['discs'])):
+        opacity=.78*amount if dx else .54
         if opacity<=0:
             continue
         x,y=(320+dx)*s,DIAL_Y*s
-        r=39*s
+        r=(18*amount if dx else 39)*s
         if hasattr(type(canvas),'disc'):
             canvas.disc(x,y,2*r,2*r*TILT,DISC,opacity)
         else:
