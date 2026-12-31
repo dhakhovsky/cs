@@ -117,7 +117,7 @@ class SpeedLoss(unittest.TestCase):
         samples=[]
         for i in range(480):
             a.age=.04+i/24000
-            samples.append(a.loss_sound())
+            samples.extend(a.loss_sound())
         self.assertGreater(max(map(abs,samples)),.22)
         a.change(-1)
         self.assertGreater(a.loss_strength,first)

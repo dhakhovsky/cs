@@ -136,7 +136,7 @@ The HUD now uses heavier 22 px readings and a 25 px speed value at base scale, w
 
 ### Hearing net speed loss
 
-Listen for a centered falling reed tone over quieter chimes. It sounds on each net loss, deepens with the size of the drop and grows stronger across consecutive losses. A flat or positive hop clears the loss streak. The separate double buzz still signals a possible speed clamp.
+Listen for a warm stereo slide from the fifth down to the root of the jump chord. Larger or consecutive net losses add a deeper octave and lengthen the release. A flat or positive hop clears the streak. The double buzz still signals a possible speed clamp.
 
 The first hop uses takeoff to landing. Subsequent hops in the same set compare consecutive landing speeds, including the intervening ground time. A sampled rebound uses the last descent speed. Losing 30 UPS between hops and gaining 10 UPS in flight sounds like a 20 UPS loss. The rising and falling notes follow air gain while the strings and reed follow net speed. The Air change number still measures the flight alone.
 
@@ -174,7 +174,7 @@ The chord and melody share a single position in the phrase. Only takeoffs advanc
 
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between jump events after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 
-The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The warning reed and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
+The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The stereo slide and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
 The raised needle rotates above a tilted dial. The shadow marks the direction on the dial and the angle readout reports the original mouse angle. Its length increases linearly with live horizontal speed from 0 to 343 UPS and extends past the ticks on the dial plane above 193 UPS. At 343 UPS it reaches 1.54 times the dial radius and holds there to clear the surrounding labels. Without live demo speed the needle uses a neutral length. An idle mouse still shows the center dot.
 

@@ -6,6 +6,7 @@ import time
 from array import array
 from harmony import Instrument, Session
 from run_summary import Runs
+from score import chord
 from collections import deque
 
 RATE=24000
@@ -70,17 +71,30 @@ class Synth:
         self.cut_age=1.
         self.losses=0
         self.loss_strength=0.
+        self.loss_hz=146.83
 
     def loss_sound(self):
-        # Dry, centered downward glide stays distinct from the stereo lead.
+        """Resolve a falling fifth into the last jump's harmony, widening on release."""
         t=self.age
         strength=self.loss_strength
-        duration=.22+.10*strength
-        u=t/duration
-        env=min(1.,t/.009,max(0.,(duration-t)/.065))
-        phase=math.tau*t*(620-(360+140*strength)*u/2)
-        return env*(.29+.19*strength)*(math.sin(phase)+.26*math.sin(3*phase)+.10*math.sin(5*phase))
-
+        duration=.29+.13*strength
+        if t>=duration:
+            return 0.,0.
+        # Integrate a smooth glide from the fifth to the root. The last half
+        # sustains that root while a quieter octave underneath fades in.
+        glide=.145+.055*strength
+        u=min(1,t/glide)
+        p=math.tau*self.loss_hz*(t+.5*glide*(u-u*u+u**3/3))
+        env=min(1,t/.014)*min(1,(duration-t)/.19)**2
+        warmth=.3+.7*u
+        core=math.sin(p)+(.24+.25*strength)*warmth*math.sin(.5*p)
+        core+=.22*(1-u)*math.sin(2*p)
+        # Opposite detuning around a stable center keeps the cue audible in mono.
+        spread=.28+9*t
+        gain=env*(.245+.145*strength)
+        side=.43*warmth*math.cos(p)*math.sin(spread)
+        mid=core+.43*warmth*math.sin(p)*math.cos(spread)
+        return gain*(mid-side),gain*(mid+side)
 
     def cut(self):
         self.cut_age=0.
@@ -106,6 +120,7 @@ class Synth:
             self.losses=0
         self.losses=self.losses+1 if net<0 else 0
         self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
+        self.loss_hz=440*2**((chord(self.instrument.step)[0]+12-69)/12)
         self.instrument.landing(net,self.age)
         # Landing adds impact without advancing the tune.
         self.instrument.sparkle(False,delta)
@@ -134,12 +149,12 @@ class Synth:
             voice+=bright*(.42*math.sin(2*p)+.21*math.sin(4*p))
             voice+=dark*(.46*math.sin(3*p+self.mod))
             # The evolving undercurrent recedes beneath the played chord.
-            body=self.level*(.035+.74*dark)*voice
-            if self.losses and self.age<.32:
-                duck=min(1.,self.age/.009,(.32-self.age)/.09)
-                left*=1-.66*duck
-                right*=1-.66*duck
-                body=body*(1-.66*duck)+volume*self.loss_sound()
+            body=self.level*(.035+.10*dark)*voice
+            if self.losses and self.age<.42:
+                duck=min(1.,self.age/.014,(.42-self.age)/.16)
+                loss_l,loss_r=self.loss_sound()
+                left=left*(1-.33*duck)+loss_l/1.95
+                right=right*(1-.33*duck)+loss_r/1.95
             scale=1.
             warning=0.
             if self.cut_age<.32:
