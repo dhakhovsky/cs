@@ -67,46 +67,38 @@ class LiveMovement(unittest.TestCase):
             self.assertEqual(canvas.create_polygon.call_count,1)
             self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
 
-    def test_independent_side_discs_and_reversal(self):
-        from steering import discs
+    def test_directional_highlights(self):
+        from steering import paint_disc
         from gpu_scene import Scene
-        a=Steering()
-        a.add(0,'A',0,0)
-        self.assertEqual(a.view(0)['discs'],(0,0))
-        self.assertAlmostEqual(a.view(.0325)['discs'][0],.5)
-        a.add(.1,'AD',0,0)
-        a.add(.2,'D',0,0)
-        self.assertAlmostEqual(a.view(.325)['discs'][0],.5)
-        a.add(.325,'AD',0,0)
-        self.assertAlmostEqual(a.view(.325)['discs'][0],.5)
-        view=a.view(.45)
-        scene=Scene([])
-        discs(scene,1,view)
-        self.assertEqual([row[0] for row in scene.items],[320,182,458])
-        self.assertTrue(all(row[8]==6 and row[3]<row[2]*.4 for row in scene.items))
-        labels=Mock()
-        paint(Mock(),labels,1,view,'WASD')
-        self.assertFalse(any(c.args[2] in ('W','A','S','D') for c in labels.call_args_list))
-        a.add(.5,'',0,0)
-        self.assertEqual(a.view(.76)['discs'],(0,0))
-
-    def test_side_disc_size_tracks_opacity(self):
-        from steering import discs
-        from gpu_scene import Scene
-        for key in ('A','D'):
+        for key,direction in [('A',(-1,0)),('D',(1,0)),('W',(0,-1)),('S',(0,1))]:
             a=Steering()
-            def frame(t):
-                scene=Scene([])
-                discs(scene,1,a.view(t))
-                self.assertEqual(scene.items[0][2],78)
-                return [(row[2],row[7]) for row in scene.items[1:]]
             a.add(0,key,0,0)
-            self.assertEqual(frame(0),[])
-            self.assertEqual(frame(.0325),[(18,.39)])
-            self.assertEqual(frame(.1),[(36,.78)])
-            a.add(.25,'',0,0)
-            self.assertEqual(frame(.375),[(18,.39)])
-            self.assertEqual(frame(.5),[])
+            view=a.view(0)
+            scene=Scene([])
+            paint_disc(scene,1,view)
+            self.assertEqual(len(scene.items),2)
+            base,glow=scene.items
+            self.assertEqual(base[:4],glow[:4])
+            self.assertEqual(tuple(glow[-2:]),direction)
+            canvas=Mock()
+            paint_disc(canvas,1,view)
+            canvas.create_oval.assert_called_once()
+            self.assertEqual(canvas.create_arc.call_count,3)
+            labels=Mock()
+            paint(canvas,labels,1,view,key)
+            self.assertFalse(any(c.args[2] in ('W','A','S','D') for c in labels.call_args_list))
+
+    def test_diagonal_release_and_retap(self):
+        a=Steering()
+        a.add(0,'WA',0,0)
+        self.assertEqual(a.view(0)['glows'],(1,0,1,0))
+        a.add(.5,'W',0,0)
+        left,_,front,_=a.view(.625)['glows']
+        self.assertTrue(0<left<front<1)
+        self.assertEqual(a.view(.75)['glows'][0],0)
+        a.add(.8,'A',0,0)
+        self.assertEqual(a.view(.8)['glows'][0],1)
+        self.assertEqual(a.view(1.1)['glows'][2],0)
 
     def test_mouse_only_reach_and_live_override(self):
         from overlay import Dashboard

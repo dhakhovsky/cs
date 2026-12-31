@@ -40,8 +40,8 @@ class Scene:
             self.sprite((a+x)/2,(b+y)/2,length+width+8,width+8,fill,1,0,
                         math.atan2(b-y,a-x),width/2,length/2)
 
-    def disc(self,x,y,w,h,color,opacity):
-        self.sprite(x,y,w,h,color,opacity,6)
+    def disc(self,x,y,w,h,color,opacity,dx=0,dy=0):
+        self.sprite(x,y,w,h,color,opacity,6,z=dx,v=dy)
 
     def create_polygon(self,x,y,u,v,a,b,fill,**kw):
         # Rotate into the triangle's base frame. Pack apex offset and height sign.

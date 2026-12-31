@@ -2,13 +2,16 @@
 from collections import deque
 import math
 
+# Screen coordinates: the far edge of the tilted disc is up.
+DIRECTIONS=(('A',-1,0),('D',1,0),('W',0,-1),('S',0,1))
+
 class Steering:
     def __init__(self):
         self.path=deque()
         self.trail=deque()
         self.edges={}
         self.switch=None
-        self.fades=[(False,0.,0.),(False,0.,0.)]
+        self.fades=[(False,0.,0.)]*len(DIRECTIONS)
         self.key=0
         self.motion=0
         self.x=self.y=0
@@ -29,7 +32,8 @@ class Steering:
 
     def add(self,t,keys,x,y):
         a,d='A' in keys,'D' in keys
-        for i,pressed in enumerate((a,d)):
+        for i,(key,_,_) in enumerate(DIRECTIONS):
+            pressed=key in keys
             if pressed!=self.fades[i][0]:
                 self.fades[i]=(pressed,t,opacity_at(self.fades[i],t))
         self.key=2 if a and d else int(d)-int(a)
@@ -68,7 +72,7 @@ class Steering:
                 if history and history[-1][0]==slot:
                     history.pop()
                 history.append((slot,key,motion))
-        return dict(discs=tuple(opacity_at(f,t) for f in self.fades),angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
+        return dict(glows=tuple(opacity_at(f,t) for f in self.fades),angle=angle,key=k,mouse=m,state=state,mouse_after_key_ms=delay,history=history)
 
 DIAL_Y=65
 TILT=.39
@@ -77,26 +81,39 @@ DISC='#860e20'
 
 def opacity_at(fade,t):
     down,start,initial=fade
-    u=min(1,max(0,(t-start)/(.065 if down else .25)))
-    return initial+(int(down)-initial)*u*u*(3-2*u)
+    age=max(0,t-start)
+    if down:
+        # A quick flash settles to a steady glow while held.
+        return .65+.35*math.exp(-age/.105)
+    u=min(1,age/.25)
+    return initial*(1-u*u*(3-2*u))
 
-def discs(canvas,s,steer):
-    for dx,amount in zip((0,-138,138),(1,*steer['discs'])):
-        opacity=.78*amount if dx else .54
-        if opacity<=0:
+def paint_disc(canvas,s,steer):
+    x,y=320*s,DIAL_Y*s
+    r=39*s
+    h=r*TILT
+    gpu=hasattr(type(canvas),'disc')
+    if gpu:
+        canvas.disc(x,y,2*r,2*h,DISC,.54)
+    else:
+        canvas.create_oval(x-r,y-h,x+r,y+h,fill=DISC,outline='',
+                           stipple='gray50',tags='steering_disc')
+    for (_,dx,dy),amount in zip(DIRECTIONS,steer['glows']):
+        if amount<=0:
             continue
-        x,y=(320+dx)*s,DIAL_Y*s
-        r=(18*amount if dx else 39)*s
-        if hasattr(type(canvas),'disc'):
-            canvas.disc(x,y,2*r,2*r*TILT,DISC,opacity)
-        else:
-            # Tk color-key windows approximate per-shape alpha with stipple.
-            if opacity<.055:
+        if gpu:
+            canvas.disc(x,y,2*r,2*h,'#ff946d',amount,dx,dy)
+            continue
+        # Approximate the soft shader edge with nested elliptical arcs on Tk.
+        angle=math.degrees(math.atan2(-dy,dx))
+        for radius,span,width,shade in ((.72,86,8,'#b72a35'),(.83,68,5,'#ff624d'),(.91,44,2,'#ffce96')):
+            if amount<.055:
                 continue
-            pattern=min((.125,.25,.5,.75),key=lambda level:abs(level-opacity))
-            canvas.create_oval(x-r,y-r*TILT,x+r,y+r*TILT,fill=DISC,outline='',
-                               stipple='gray'+str(int(100*pattern)),tags='steering_disc')
-
+            pattern=min((.125,.25,.5,.75),key=lambda level:abs(level-amount))
+            canvas.create_arc(x-r*radius,y-h*radius,x+r*radius,y+h*radius,
+                              start=angle-span/2,extent=span,style='arc',
+                              width=max(1,width*s),outline=shade,
+                              outlinestipple='gray'+str(int(pattern*100)))
 
 def needle_length(speed,motion=0):
     # In input mode only, use displacement over the last 40 ms, never estimated UPS.

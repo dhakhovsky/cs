@@ -176,6 +176,6 @@ Music uses four original themes in shuffled order. A pause over 1.6 seconds betw
 
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The stereo slide and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
-A solid pointer rotates above a borderless translucent dark red disc. Small side discs grow from zero to 46% of the center diameter as they fade in over 65 ms on A or D. They shrink and fade to zero over 250 ms on release. The angle readout reports the original mouse angle. The pointer grows with live speed, reaching 2.5 disc radii at 300 UPS and 2.8 at 350 UPS. Without live speed, its length responds to mouse movement over 40 ms. This does not measure game speed. An idle mouse still shows the center dot.
+A solid pointer rotates above a borderless translucent dark red disc. A and D light the left and right edges, W the far edge and S the near edge. Each press flashes, settles while held and fades independently over 250 ms on release. The angle readout reports the original mouse angle. The pointer grows with live speed, reaching 2.5 disc radii at 300 UPS and 2.8 at 350 UPS. Without live speed, its length responds to mouse movement over 40 ms. This does not measure game speed. An idle mouse still shows the center dot.
 
 The lead blends a centered voice with two slightly detuned voices on opposite sides. Its soft attack leaves room for the electronic launch.

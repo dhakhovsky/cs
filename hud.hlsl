@@ -83,6 +83,13 @@ float4 PSMain(Vertex i) : SV_TARGET {
     } else if(kind==6) {
         float radial=length(q);
         a=1-smoothstep(.94,1.,radial);
+        float2 direction=i.param.zw;
+        if(dot(direction,direction)>.5) {
+            float facing=dot(q,direction)/max(.001,radial);
+            float hot=radial-.88;
+            float glow=.65*smoothstep(.28,.88,radial)+.35*exp2(-180*hot*hot);
+            a*=glow*smoothstep(.48,1.,facing);
+        }
     } else if(kind==5) {
         float t=i.param.w>0 ? i.uv.y : 1-i.uv.y;
         float edge=abs(p.x-t*i.param.z)-(1-t)*abs(i.param.w);

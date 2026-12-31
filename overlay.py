@@ -243,7 +243,7 @@ def draw(canvas,data,s,center=False):
     gap=320 if center else 0
     # Draw upper instruments in their original coordinates, then center
     # them horizontally. Only the trace and coaching text move down.
-    steering.discs(canvas,s,data['steer'])
+    steering.paint_disc(canvas,s,data['steer'])
     age=data.get('jump_age')
     if age is not None:
         # Behind the steering needle, inside the center disc.
