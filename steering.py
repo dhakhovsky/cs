@@ -72,6 +72,20 @@ def needle_length(speed):
     # The ticks end at 39. Reserve clearance for the speed and angle labels.
     return 12+min(48,max(0,speed)*.14) if speed is not None else 22
 
+LIFT=10
+
+def project(angle,radius,height=0,side=0):
+    """Pitch the ground plane toward the viewer. Positive depth recedes."""
+    rad=math.radians(angle)
+    x=radius*math.cos(rad)-side*math.sin(rad)
+    depth=radius*math.sin(rad)+side*math.cos(rad)
+    zoom=270/(270+.8*depth-.6*height)
+    return 320+x*zoom,DIAL_Y-(.6*depth+.8*height)*zoom
+
+def shade(color,amount):
+    return '#'+''.join(f'{round(c*min(1,amount)+(255-c)*max(0,amount-1)):02x}'
+                       for c in bytes.fromhex(color[1:]))
+
 def paint(canvas,label,s,steer,keys,gap=0):
     mint,red,gold,white,gray='#66ffcb','#ff615c','#ffd16d','#f5fbff','#91a6b9'
     ink='#071722'
@@ -85,9 +99,6 @@ def paint(canvas,label,s,steer,keys,gap=0):
     tint=color(k,m)
     a=steer['angle']
     cx,cy=320,DIAL_Y
-    def point(deg,r):
-        rad=math.radians(deg)
-        return (cx+math.cos(rad)*r,cy-math.sin(rad)*r)
     for side,key in [(-1,'A'),(1,'D')]:
         active=key in keys
         x=cx+side*105
@@ -95,23 +106,41 @@ def paint(canvas,label,s,steer,keys,gap=0):
         line([cx+side*40,cy,x,cy],tint if active else gray,2)
         line([x-9,cy,x+9,cy],ink,30)
         label(x,cy,key,tint if active else gray,21 if active else 15)
+    # A dark lower lip, polished front edge and foreshortened graduations.
+    for start,stop,height,col,width in [(180,360,-4,ink,5),(180,360,-3,'#445668',2),
+                                       (0,360,0,ink,3),(0,180,0,'#72889a',1),
+                                       (180,360,0,'#bad0df',1.5)]:
+        pts=[v for deg in range(start,stop+1,10) for v in project(deg,39,height)]
+        line(pts,col,width)
     for deg in range(0,360,15):
         major=deg%45==0
-        pts=(*point(deg,33 if major else 36),*point(deg,39))
-        line(pts,ink,4)
+        pts=(*project(deg,30 if major else 35),*project(deg,39))
+        line(pts,ink,3.5)
         line(pts,white if major else gray,2 if major else 1)
+    base=project(0,0)
+    pivot=project(0,0,LIFT)
+    line([*base,*pivot],ink,7)
+    line([*base,*pivot],gray,3)
     if a is not None:
         length=steer.get("needle",22)
-        tip=point(a,length)
-        shaft=[cx,cy,*tip]
-        back=length-min(10,length*.48)
-        wing=math.degrees(math.atan2(4.5,back))
-        radius=math.hypot(back,4.5)
-        head=[*point(a-wing,radius),*tip,*point(a+wing,radius)]
-        for path in (shaft,head):
-            line(path,ink,8)
-            line(path,tint,4)
-    line([cx-1,cy,cx+1,cy],white,5)
+        def face(p,q,r,col):
+            canvas.create_polygon(*(v*s for pair in (p,q,r) for v in pair),fill=col,outline='')
+        # A tapered, raised blade. Light stays fixed above the left shoulder.
+        span=min(9,length*.37)
+        shoulder=length*.35
+        tip=project(a,length,LIFT)
+        ridge=project(a,shoulder,LIFT+span*.42)
+        tail=project(a,-4,LIFT)
+        light=math.cos(math.radians(a-42))
+        for sign in (-1,1):
+            face(base,project(a,shoulder,0,sign*span),project(a,length),ink)
+        for sign in sorted((-1,1),key=lambda k:-k*math.cos(math.radians(a))):
+            edge=project(a,shoulder,LIFT,sign*span)
+            face(tail,edge,ridge,shade(tint,.58+.25*sign*light))
+            face(ridge,edge,tip,shade(tint,.91+.41*sign*light))
+            line([*tail,*edge,*tip],ink,1.2)
+        line([*pivot,*ridge,*tip],white,1.4)
+    line([pivot[0]-1,pivot[1],pivot[0]+1,pivot[1]],white,4)
     tilt=round(min(abs(a),180-abs(a))) if a is not None else None
     side='LEFT' if m<0 else 'RIGHT' if m else 'VERTICAL'
     direction='↑' if a and a>0 else '↓'

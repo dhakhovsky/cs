@@ -41,6 +41,23 @@ class Scene:
             self.sprite((a+x)/2,(b+y)/2,length+width+8,width+8,fill,1,0,
                         math.atan2(b-y,a-x),width/2,length/2)
 
+    def create_polygon(self,x,y,u,v,a,b,fill,**kw):
+        # Rotate into the triangle's base frame. Pack apex offset and height sign.
+        dx,dy=u-x,v-y
+        width=math.hypot(dx,dy)
+        if width<.01:
+            return
+        along=((a-x)*dx+(b-y)*dy)/width
+        height=((b-y)*dx-(a-x)*dy)/width
+        if abs(height)<.01:
+            return
+        # Symmetric bounds include obtuse facets whose apex overhangs the base.
+        offset=along-width/2
+        extent=max(width/2,abs(offset))
+        self.sprite((x+u)/2-dy*height/(2*width),(y+v)/2+dx*height/(2*width),
+                    2*extent,abs(height),fill,1,5,math.atan2(dy,dx),offset,
+                    math.copysign(width/2,height))
+
     def create_rectangle(self,x,y,a,b,fill,**kw):
         self.create_line((x+a)/2,y,(x+a)/2,b,fill=fill,width=abs(a-x))
 
@@ -98,12 +115,13 @@ class Scene:
             self.trail.append((now,math.radians(self.angle),steer.get('needle',22)))
         self.trail=[pair for pair in self.trail if now-pair[0]<.095][-12:]
         for at,a,length in self.trail:
-            self.sprite(cx+length*s*math.cos(a),cy-length*s*math.sin(a),18*s,18*s,
+            tx,ty=steering.project(math.degrees(a),length,steering.LIFT)
+            self.sprite(cx+(tx-320)*s,cy+(ty-steering.DIAL_Y)*s,18*s,18*s,
                         '#cbf7ff',.19*(1-(now-at)/.095)*data['intensity'],1)
         age=data.get('jump_age')
         if age is not None and age+elapsed<.32:
             u=(age+elapsed)/.32
-            self.sprite(cx,cy,66*s,66*s,'#ffffff',1-u*u,3,z=.12+.76*math.sqrt(u))
+            self.sprite(cx,cy,66*s,40*s,'#ffffff',1-u*u,3,z=.12+.76*math.sqrt(u))
         self.local=len(self.items)
         draw(self,dict(data,jump_age=None,steer=steer),s,corner=='center')
         self.x=self.y=0

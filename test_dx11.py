@@ -23,7 +23,7 @@ class Graphics(unittest.TestCase):
                 self.assertLessEqual(count,1024)
                 self.assertEqual(4*len(buf),16+48*count)
                 self.assertTrue(all(math.isfinite(v) for v in buf))
-            self.assertTrue({0,1,2,3}.issubset({v[8] for v in scene.items}))
+            self.assertTrue({0,1,2,3,5}.issubset({v[8] for v in scene.items}))
             self.assertTrue(all(v[8]!=4 for v in scene.items))
             self.assertEqual(sum(n for _,n in scene.batches(1920,1080,data['fire'],1.1,0)),len(scene.items))
 

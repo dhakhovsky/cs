@@ -80,6 +80,10 @@ float4 PSMain(Vertex i) : SV_TARGET {
     } else if(kind==3) {
         float r=length(q);
         a=(exp2(-4*r*r)+.34*exp2(-120*pow(abs(r-i.param.z),2.)))*(1-smoothstep(.85,1.,r));
+    } else if(kind==5) {
+        float t=i.param.w>0 ? i.uv.y : 1-i.uv.y;
+        float edge=abs(p.x-t*i.param.z)-(1-t)*abs(i.param.w);
+        a=saturate(.5-edge/max(.001,fwidth(edge)));
     } else if(kind==4) {
         float core=exp2(-55*q.y*q.y-3*q.x*q.x);
         float star=exp2(-.35*p.x*p.x-5*q.y*q.y);

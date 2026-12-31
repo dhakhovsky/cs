@@ -231,7 +231,7 @@ def draw(canvas,data,s,center=False):
             shade=round(105+150*light)
             pattern='' if light>.6 else 'gray75' if light>.38 else 'gray50' if light>.18 else 'gray25' if light>.07 else 'gray12'
             if light>.015:
-                canvas.create_oval((320-r)*s,(steering.DIAL_Y-r)*s,(320+r)*s,(steering.DIAL_Y+r)*s,
+                canvas.create_oval((320-r)*s,(steering.DIAL_Y-.6*r)*s,(320+r)*s,(steering.DIAL_Y+.6*r)*s,
                                    fill='#'+f'{shade:02x}'*3,outline='',stipple=pattern)
     steering.paint(canvas,label_steer,s,data['steer'],data['keys'],gap)
     if center:

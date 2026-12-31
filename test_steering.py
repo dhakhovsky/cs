@@ -1,5 +1,5 @@
 import unittest
-from steering import Steering,paint
+from steering import Steering,paint,project,LIFT
 from unittest.mock import Mock
 
 class LiveMovement(unittest.TestCase):
@@ -47,10 +47,22 @@ class LiveMovement(unittest.TestCase):
             self.assertAlmostEqual(steer['needle'],length)
             canvas=Mock()
             paint(canvas,Mock(),1,steer,['D'])
-            self.assertIn((320,65,320+length,65),[c.args for c in canvas.create_line.call_args_list])
+            self.assertIn(project(0,length,LIFT),[c.args[-2:] for c in canvas.create_line.call_args_list])
         self.assertEqual(panel.view(3)['steer']['needle'],22)
 
     def test_idle_hides_only_the_readout(self):
         label=Mock()
         paint(Mock(),label,1,Steering().view(0),[])
         self.assertEqual([c.args[2] for c in label.call_args_list if c.args[1]>=202],['KEY','MOUSE'])
+
+    def test_raised_pointer_and_perspective(self):
+        from steering import DIAL_Y
+        self.assertLess(project(0,0,LIFT)[1],DIAL_Y)
+        self.assertGreater(project(-90,39)[1]-DIAL_Y,DIAL_Y-project(90,39)[1])
+        for angle in range(-180,180,5):
+            x,y=project(angle,60,LIFT)
+            self.assertTrue(250<x<390 and 0<y<125)
+            canvas=Mock()
+            paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=60),[])
+            self.assertEqual(canvas.create_polygon.call_count,6)
+            self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
