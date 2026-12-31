@@ -121,7 +121,7 @@ class Instrument:
         self.cursor=0
         self.streak=0
     def pluck(self,midi,level,length,delay=0,bright=.2):
-        self.space.remaining=int(1.38*RATE)
+        self.space.remaining=int(3.6*RATE)
         step=SIZE*440*2**((midi-69)/12)/RATE
         self.notes.append([step,level,round(length*RATE),-round(delay*RATE),bright])
     def gesture(self,event):
@@ -217,6 +217,10 @@ class Space:
         self.voices=deque(maxlen=3)
         self.lines=[deque([0.]*n) for n in (743,953,1171,1481)]
         self.remaining=0
+        self.diffusers=[deque([0.]*n) for n in (211,307,379,463)]
+        self.echo_l=deque([0.]*4860)
+        self.echo_r=deque([0.]*7290)
+        self.filters=(0.,)*6
 
     def swell(self,chord,delta):
         notes=chord[1:4] if delta>=0 else (chord[0]+12,chord[0]+19)
@@ -235,16 +239,37 @@ class Space:
             if pos+n<len(l):
                 self.voices.append((pos+n,clip,gain))
         self.band.mix(left,right)
-        # Four cross-fed delays with an orthogonal feedback matrix.
+        # Early reflections scatter the attack. A damped feedback network
+        # sustains the hall while the separate cross-delay alternates ears.
         a,b,c,d=self.lines
+        e,f,g,h=self.diffusers
+        el,er=self.echo_l,self.echo_r
+        x,y,z,w,dl,dr=self.filters
         for i in range(n):
-            x,y,z,w=a.popleft(),b.popleft(),c.popleft(),d.popleft()
-            a.append(left[i]+.35*(x+y+z+w))
-            b.append(right[i]+.35*(x-y+z-w))
-            c.append(left[i]+.35*(x+y-z-w))
-            d.append(right[i]+.35*(x-y-z+w))
-            fade=min(1,max(0,self.remaining-i)/2400)
-            left[i]=fade*(left[i]+.18*(x+z))
-            right[i]=fade*(right[i]+.18*(y-w))
+            l,r=left[i],right[i]
+            dl+=.43*(el.popleft()-dl)
+            dr+=.43*(er.popleft()-dr)
+            el.append(r+.39*dr)
+            er.append(l+.39*dl)
+            l1=e.popleft()-.62*l
+            r1=f.popleft()-.62*r
+            e.append(l+.62*l1)
+            f.append(r+.62*r1)
+            l2=g.popleft()-.57*l1
+            r2=h.popleft()-.57*r1
+            g.append(l1+.57*l2)
+            h.append(r1+.57*r2)
+            x+=.68*(a.popleft()-x)
+            y+=.68*(b.popleft()-y)
+            z+=.68*(c.popleft()-z)
+            w+=.68*(d.popleft()-w)
+            a.append(l2+.434*(x+y+z+w))
+            b.append(r2+.434*(x-y+z-w))
+            c.append(l2+.434*(x+y-z-w))
+            d.append(r2+.434*(x-y-z+w))
+            fade=min(1,max(0,self.remaining-i)/14400)
+            left[i]=fade*(.86*l+.24*dl+.225*(x+z))
+            right[i]=fade*(.86*r+.22*dr+.225*(y-w))
+        self.filters=x,y,z,w,dl,dr
         self.remaining=max(0,self.remaining-n)
         return zip(left,right)

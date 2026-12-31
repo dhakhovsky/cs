@@ -20,7 +20,7 @@ class Feedback(unittest.TestCase):
                 self.assertEqual(len(samples),BLOCK*2)
                 self.assertLess(max(map(abs,samples)),20000)
             self.assertAlmostEqual(a.tone,d/60,places=3)
-        for i in range(70):
+        for i in range(182):
             a.block(.75)
         self.assertFalse(any(a.block(.75)))
 

@@ -37,7 +37,7 @@ class MusicalHud(unittest.TestCase):
             if i==40:a.cut()
             peak=max(peak,max(map(abs,array('h',a.block(1)))))
         self.assertTrue(4000<peak<32767)
-        for _ in range(72):a.block(.75)
+        for _ in range(182):a.block(.75)
         self.assertFalse(any(a.block(.75)))
 
     def test_glass_and_room(self):
@@ -51,7 +51,7 @@ class MusicalHud(unittest.TestCase):
         tail=array('h',a.block(.8))
         self.assertTrue(any(tail))
         self.assertNotEqual(tail[::2],tail[1::2])
-        for _ in range(51):
+        for _ in range(162):
             a.block(.8)
         self.assertFalse(any(a.block(.8)))
 
@@ -110,3 +110,16 @@ class MusicalHud(unittest.TestCase):
             if i:
                 self.assertNotEqual(entries[i-1][0],entries[i][0])
         self.assertEqual(len(set(THEMES)),4)
+
+    def test_hall_decay_and_echo(self):
+        from harmony import Space,RATE
+        room=Space()
+        room.remaining=int(3.6*RATE)
+        samples=list(room.render([1.]+[0.]*room.remaining))
+        self.assertGreater(samples[4860][0],.09)
+        self.assertGreater(samples[7290][1],.08)
+        def energy(start):
+            return sum(l*l+r*r for l,r in samples[start:start+4800])
+        self.assertGreater(energy(36000),1e-7)
+        self.assertLess(energy(72000),energy(36000))
+        self.assertEqual(samples[-1],(0.,0.))

@@ -172,3 +172,5 @@ Matched left strafes play a lower wooden note. Right strafes answer with a brigh
 The atmospheric layer starts on a gesture or jump, sustains low D under shifting chords and adds stereo air. It ducks under the loss and speed-cut warnings, fades out within five seconds of inactivity and clears on mute or focus loss.
 
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between musical inputs after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
+
+The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The warning reed and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
