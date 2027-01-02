@@ -6,6 +6,7 @@ import multiprocessing as mp
 import os
 import sys
 import queue
+import pickle
 import hop_fx
 import hud_tasks
 import evolving
@@ -502,8 +503,46 @@ def live_view(panel,tracker,now,gpu,**settings):
     return dict(panel.view(now),wall_view=wall_view,renderer='DX11' if gpu else 'TK',
                 rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 
+class LatestFrame:
+    """Private, inherited shared memory. Only the sampler publishes snapshots."""
+    def __init__(self,ctx=mp):
+        self.data=ctx.RawArray('B',262144)
+        self.size=ctx.RawValue('I',0)
+        self.lock=ctx.Lock()
+
+    def put_nowait(self,value):
+        raw=pickle.dumps(value,protocol=5)
+        if len(raw)>len(self.data) or not self.lock.acquire(False):
+            raise queue.Full
+        try:
+            C.memmove(self.data,raw,len(raw))
+            self.size.value=len(raw)
+        finally:
+            self.lock.release()
+
+    def get_nowait(self):
+        if not self.size.value or not self.lock.acquire(False):
+            raise queue.Empty
+        try:
+            raw=C.string_at(self.data,self.size.value)
+            self.size.value=0
+        finally:
+            self.lock.release()
+        return pickle.loads(raw)
+
+    def get(self,timeout):
+        deadline=time.monotonic()+timeout
+        while True:
+            try:
+                return self.get_nowait()
+            except queue.Empty:
+                if time.monotonic()>=deadline:
+                    raise
+                time.sleep(.003)
+
+
 def start_display(gpu):
-    messages=mp.Queue(2)
+    messages=LatestFrame()
     heartbeat=mp.RawValue('d',time.monotonic())
     args=(messages,heartbeat) if gpu else (messages,)
     child=mp.Process(target=render if gpu else render_tk,args=args,daemon=True)
@@ -512,7 +551,6 @@ def start_display(gpu):
     return messages,child,heartbeat
 
 def stop_display(messages,child):
-    messages.cancel_join_thread()
     if child.is_alive():
         try:
             messages.put_nowait(None)
@@ -522,7 +560,6 @@ def stop_display(messages,child):
         if child.is_alive():
             child.terminate()
             child.join(.5)
-    messages.close()
 
 def stalled(gpu,active,now,started,last_frame):
     return gpu and active and now-max(started,last_frame)>3

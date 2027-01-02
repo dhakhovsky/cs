@@ -193,3 +193,9 @@ The renderer looks for the map under cstrike, cstrike_downloads and valve. While
 The input loop sends work to separate demo, audio and display processes. A background thread handles logging. The demo worker accepts one pending read at a time. Audio drops commands older than 350 ms and invalidates earlier commands on mute. Under overload, bounded queues can skip HUD snapshots, audio cues or HUD log rows. Focus changes discard pending demo results.
 
 Every ten seconds the DX11 console shows overlay FPS, 95th percentile input age when rendering starts, and 95th percentile render and submission time. These exclude physical display latency. DX11 WALL indicates active map projection. NO VIEW means the live camera is unavailable. NO MAP indicates missing or unsupported map geometry. F11 switches between DX11 and TK. On ultrawide displays the overlay uses the recorded viewport to avoid the black side bars when the game reports a narrower view.
+
+### Presentation and latency
+
+After the hidden hardware check, look for “HUD DX11 DirectComposition” and the surface dimensions in the console. The flip chain keeps frames on the GPU. The layered popup gets a transparent base once per resize. If composition setup or presentation fails, the renderer switches to layered DX11. Set CS_PRESENT=layered before launch to compare the previous path on the same map. Use F11 for the Tk fallback if the overlay is invisible.
+
+The display reads a single shared-memory snapshot. New updates replace unread ones while the renderer is busy. Audio uses three 10 ms buffers and retains the 60 ms cue spacing. These buffer durations exclude device latency.

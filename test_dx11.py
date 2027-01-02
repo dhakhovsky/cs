@@ -64,3 +64,55 @@ class Graphics(unittest.TestCase):
                 del data['rain']
             scene.frame((0,0,1920,1080),'center',data,1,0,layout,draw)
             self.assertTrue(scene.items)
+
+    def test_latest_snapshot(self):
+        import multiprocessing as mp
+        import queue
+        from overlay import LatestFrame
+        ctx=mp.get_context('spawn')
+        slot=LatestFrame(ctx)
+        slot.put_nowait(False)
+        child=ctx.Process(target=slot.put_nowait,args=({'speed':319},))
+        child.start()
+        child.join(8)
+        self.assertEqual(child.exitcode,0)
+        self.assertEqual(slot.get(timeout=.1),{'speed':319})
+        with self.assertRaises(queue.Empty):
+            slot.get_nowait()
+        slot.put_nowait(None)
+        self.assertIsNone(slot.get_nowait())
+
+    def test_audio_blocks(self):
+        from evolving import Synth
+        a,b=Synth(),Synth()
+        for player in (a,b):
+            player.age=0
+            player.target=.5
+        self.assertEqual(a.block(.5),b.block(.5,240)+b.block(.5,240))
+
+    def test_composition_failure(self):
+        from unittest.mock import patch
+        from dx11 import Renderer
+        gpu=Renderer()
+        with patch.dict(os.environ,CS_PRESENT='auto'), patch('dx11.Composition') as factory:
+            factory.return_value.start.side_effect=OSError('unavailable')
+            gpu.enable_composition()
+            factory.return_value.close.assert_called_once()
+            self.assertIsNone(gpu.composition)
+
+    @unittest.skipUnless(os.name=='nt','Windows compositor required')
+    def test_flip_chain(self):
+        from dx11 import Renderer
+        from unittest.mock import patch
+        gpu=Renderer()
+        try:
+            gpu.start()
+            gpu.probe()
+            with patch.dict(os.environ,CS_PRESENT='auto'):
+                gpu.enable_composition()
+            for w in (128,128,256):
+                gpu.present((0,0,w,64),dict(fire=[],intensity=0),0,show=False)
+                self.assertIsNotNone(gpu.composition)
+                self.assertEqual(gpu.geometry,(w,64))
+        finally:
+            gpu.close()

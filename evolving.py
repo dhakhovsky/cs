@@ -127,11 +127,11 @@ class Synth:
         self.target=max(-1.,min(1.,delta/60))
         self.age=0.
 
-    def block(self,volume):
+    def block(self,volume,frames=BLOCK):
         out=array('h')
         space=self.instrument.space
         ringing=space.remaining>0
-        for left,right in space.render(self.instrument.block(BLOCK)):
+        for left,right in space.render(self.instrument.block(frames)):
             self.age+=1/RATE
             self.tone+=(self.target-self.tone)*.00095
             tone=self.tone
@@ -228,10 +228,11 @@ class Audio:
             synth=Synth()
             session=Session()
             spacing=0
+            frames=RATE//100  # 10 ms per stereo block
             buffers=[]
             for _ in range(3):
-                buf=C.create_string_buffer(BLOCK*4)
-                h=Header(C.addressof(buf),BLOCK*4)
+                buf=C.create_string_buffer(frames*4)
+                h=Header(C.addressof(buf),frames*4)
                 check(api.waveOutPrepareHeader(handle,C.byref(h),C.sizeof(h)))
                 buffers.append((buf,h))
             while self.running:
@@ -255,7 +256,7 @@ class Audio:
                                 synth.instrument.sparkle(True)
                             else:
                                 synth.change(*cue)
-                            spacing=3
+                            spacing=6
                         if self.gestures:
                             event=self.gestures.popleft()
                             if isinstance(event,int):
@@ -272,9 +273,9 @@ class Audio:
                         synth.cut_age=1
                         synth.level=0
                     if synth.age<1.7 or synth.cut_age<.32 or synth.instrument.space.remaining:
-                        pcm=synth.block(self.volume)
+                        pcm=synth.block(self.volume,frames)
                     else:
-                        pcm=bytes(BLOCK*4)
+                        pcm=bytes(frames*4)
                     buf.raw=pcm
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))

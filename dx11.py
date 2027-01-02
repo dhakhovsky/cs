@@ -6,6 +6,7 @@ from functools import lru_cache
 import time
 import os
 import queue
+import uuid
 import multiprocessing as mp
 from gpu_scene import Scene, CELL, EM, GLYPHS
 
@@ -110,6 +111,56 @@ def shader(device,index,entry,profile,filename='hud.hlsl'):
 class Mapped(C.Structure):
     _fields_=[('data',P),('pitch',U),('depth',U)]
 
+def iid(value):
+    return ref((C.c_ubyte*16).from_buffer_copy(uuid.UUID(value).bytes_le))
+
+
+class Composition:
+    """One DirectComposition visual per popup, with a flip chain per size."""
+    def __init__(self):
+        self.refs=[]
+        self.target=None
+
+    def start(self,device,hwnd):
+        def keep(obj):
+            self.refs.append(obj)
+            return obj
+        dxgi=keep(create(device,0,iid('77db970f-6276-48ba-ba28-070143b4392c')))
+        check(call(dxgi,12,I,1))  # IDXGIDevice1.SetMaximumFrameLatency
+        adapter=keep(create(dxgi,7))
+        self.factory=keep(create(adapter,6,iid('50c83a1c-e072-4c48-87b0-3630fa36a6d0')))
+        self.lib=C.WinDLL('dcomp')
+        self.comp=P()
+        check(self.lib.DCompositionCreateDevice(dxgi,
+            iid('c37ea93a-e7aa-450d-b16f-9746cb0407f3'),ref(self.comp)))
+        keep(self.comp)
+        self.target=keep(create(self.comp,6,hwnd,1))
+        self.visual=keep(create(self.comp,7))
+        check(call(self.target,3,I,self.visual))
+
+    def attach(self,device,w,h,owned):
+        # DXGI_SWAP_CHAIN_DESC1: premultiplied BGRA, flip sequential.
+        desc=words(w,h,87,0,1,0,32,2,0,3,1,0)
+        self.chain=create(self.factory,24,device,ref(desc),None)
+        owned.append(self.chain)
+        color=create(self.chain,9,0,iid('6f15aaf2-d208-4e89-9ab4-489535d34f9c'))
+        owned.append(color)
+        check(call(self.visual,15,I,self.chain))
+        check(call(self.comp,3,I))
+        return color
+
+    def present(self):
+        check(call(self.chain,8,I,0,0))
+
+    def close(self):
+        if self.target:
+            call(self.target,3,I,None)
+            call(self.comp,3,I)
+            self.target=None
+        while self.refs:
+            release(self.refs.pop())
+
+
 class Renderer:
     def __init__(self):
         self.objects=[]
@@ -117,6 +168,7 @@ class Renderer:
         self.bitmap=None
         self.geometry=None
         self.hwnd=None
+        self.composition=None
         self.device=P()
         self.ctx=P()
         self.wall_failed=os.getenv('CS_WALL_RAIN','1')=='0'
@@ -159,7 +211,24 @@ class Renderer:
         call(c,24,None,5)
         call(c,35,None,blend,None,0xffffffff)
 
+    def fallback(self,error):
+        print('HUD DX11 layered fallback:',error,flush=True)
+        self.composition.close()
+        self.composition=None
+        self.discard()
+
+    def enable_composition(self):
+        if os.getenv('CS_PRESENT','').lower()=='layered':
+            return
+        self.discard()
+        self.composition=Composition()
+        try:
+            self.composition.start(self.device,self.hwnd)
+        except Exception as error:
+            self.fallback(error)
+
     def discard(self):
+        self.geometry=None
         self.wall_cache=None
         self.wall_stamp=None
         self.wall_depth=None
@@ -175,12 +244,26 @@ class Renderer:
         if self.geometry!=(w,h):
             self.discard()
             self.bitmap=Bitmap(self.g,w,h)
-            self.color=create(self.device,5,words(w,h,1,1,87,1,0,0,32,0,0),None)
-            self.target.append(self.color)
-            self.view=create(self.device,9,self.color,None)
-            self.target.append(self.view)
-            self.staging=create(self.device,5,words(w,h,1,1,87,1,0,3,0,0x20000,0),None)
-            self.target.append(self.staging)
+            if self.composition:
+                try:
+                    # Initialize the click-through base once. All visible pixels
+                    # subsequently live in the compositor's GPU visual.
+                    C.memset(self.bitmap.bits,0,w*h*4)
+                    self.layer(rect,w,h)
+                    self.color=self.composition.attach(self.device,w,h,self.target)
+                    self.view=create(self.device,9,self.color,None)
+                    self.target.append(self.view)
+                    print('HUD DX11 DirectComposition',w,h,flush=True)
+                except Exception as error:
+                    self.fallback(error)
+                    return self.resize(rect)
+            else:
+                self.color=create(self.device,5,words(w,h,1,1,87,1,0,0,32,0,0),None)
+                self.target.append(self.color)
+                self.view=create(self.device,9,self.color,None)
+                self.target.append(self.view)
+                self.staging=create(self.device,5,words(w,h,1,1,87,1,0,3,0,0x20000,0),None)
+                self.target.append(self.staging)
             call(self.ctx,44,None,1,(F*6)(0,0,w,h,0,1))
             self.geometry=w,h
         return w,h
@@ -315,6 +398,12 @@ class Renderer:
                 call(c,15,None,self.buffer,0)
             call(c,21,None,4,count,0,0)
         call(c,33,None,0,None,None)
+        if self.composition:
+            try:
+                self.composition.present()
+            except OSError as error:
+                self.fallback(error)  # next snapshot redraws via layered DX11
+            return
         call(c,47,None,self.staging,self.color)
         check(call(c,14,I,self.staging,0,1,0,ref(m)))
         try:
@@ -328,12 +417,17 @@ class Renderer:
             call(c,15,None,self.staging,0)
         if not show:
             return
+        self.layer(rect,w,h)
+
+    def layer(self,rect,w,h):
         blend=(C.c_ubyte*4)(0,0,255,1)
         if not self.u.UpdateLayeredWindow(self.hwnd,None,ref(W.POINT(*rect[:2])),
                     ref(W.SIZE(w,h)),self.bitmap.dc,ref(W.POINT()),0,ref(blend),2):
             raise OSError('Layered window presentation failed')
 
     def close(self):
+        if self.composition:
+            self.composition.close()
         if self.hwnd:
             self.u.DestroyWindow(self.hwnd)
         self.discard()
@@ -351,6 +445,7 @@ def render(messages,layout,draw,heartbeat):
     try:
         gpu.start()
         gpu.probe()
+        gpu.enable_composition()
         fps=max(30,min(144,int(os.getenv('CS_GPU_FPS','120'))))
         print(f'HUD Direct3D 11 hardware ready, target {fps} FPS',flush=True)
         visible=False
