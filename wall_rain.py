@@ -11,7 +11,9 @@ def map_path(folder,name):
     if not re.fullmatch(r'[A-Za-z0-9_!+()-]{1,120}',name):
         return
     base=Path(folder)
-    for root in (base,base.with_name('cstrike_downloads'),base.with_name('valve')):
+    override=os.getenv('CS_MAP_ROOT')
+    roots=([Path(override)] if override else [])+[base,base.with_name('cstrike_downloads'),base.with_name('valve')]
+    for root in roots:
         path=root/'maps'/(name+'.bsp')
         if path.is_file():
             return path
@@ -109,15 +111,26 @@ def mesh(path,glow=False):
             batch[j]=int(batch[j])|other
     return batch
 
-def camera(view,w,h,now,levels,alpha,intensity):
+def render_pose(source,now):
+    # Advance only through a short handoff. Never accumulate estimates.
+    _,view,at,*extra=source
+    if not extra:
+        return view,90.
+    motion,fov=extra
+    if motion and os.getenv('CS_CAMERA_PREDICT','1')!='0':
+        dt=max(0.,min(.016,now-at))
+        view=tuple(x+v*dt for x,v in zip(view,motion))
+    return view,fov
+
+def camera(view,w,h,now,levels,alpha,intensity,recorded_fov=90.):
     x,y,z,pitch,yaw,roll=view
     p,a,r=map(radians,(pitch,yaw,roll))
     cp,sp,ca,sa,cr,sr=cos(p),sin(p),cos(a),sin(a),cos(r),sin(r)
     try:
-        fov=float(os.getenv('CS_WALL_FOV','90'))
+        fov=float(os.getenv('CS_WALL_FOV',recorded_fov))
     except ValueError:
         fov=90
-    focal=1/tan(radians(fov if 40<=fov<=150 else 90)/2)
+    focal=1/tan(radians(fov if 5<=fov<=150 else 90)/2)
     return array('f',[x,y,z,now%4096,cp*ca,cp*sa,-sp,focal,
         cr*sa-sr*sp*ca,-cr*ca-sr*sp*sa,-sr*cp,focal*w/h,
         cr*sp*ca+sr*sa,cr*sp*sa-sr*ca,cr*cp,alpha*min(1,intensity),
@@ -138,6 +151,8 @@ class Loader:
                 self.future.cancel()
             def load():
                 path=map_path(*key)
+                if path:
+                    print('HUD map geometry',path,flush=True)
                 return mesh(path,glow=os.getenv('CS_WALL_EDGES','1')!='0') if path else None
             self.future=self.pool.submit(load)
         if self.future and self.future.done():

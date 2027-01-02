@@ -76,6 +76,9 @@ class Demo:
     def __init__(self):
         self.pos=544
         self.camera=None
+        self.camera_at=self.camera_t=None
+        self.motion=None
+        self.fov=90.
         self.map_name=None
         self.viewport=None
     def read(self,f,limit=100000):
@@ -124,9 +127,24 @@ class Demo:
                 if state and not any(camera[:3]):
                     offset=unpack_from('<3f',data,116)
                     camera=tuple(a+b for a,b in zip(state.xyz,offset))+unpack_from('<3f',data,240)
+                previous=self.camera
+                dt=t-self.camera_t if self.camera_t is not None else 0
+                self.camera_at=time.monotonic()
+                self.camera_t=t
+                self.motion=None
                 self.camera=camera if state and all(math.isfinite(v) and abs(v)<100000 for v in camera) else None
+                if self.camera and previous and .002<=dt<=.05:
+                    delta=[a-b for a,b in zip(camera,previous)]
+                    delta[3:]=[(v+180)%360-180 for v in delta[3:]]
+                    if max(map(abs,delta[:3]))<=900*dt and max(map(abs,delta[3:]))<=720*dt:
+                        self.motion=tuple(v/dt for v in delta)
                 yield state
+            elif kind==4:
+                fov=unpack_from('<f',data,28)[0]
+                self.fov=fov if 5<=fov<=150 else 90.
             elif kind in (2,5):
+                self.motion=self.camera_at=self.camera_t=None
+                self.fov=90.
                 self.camera=None
                 yield None
 

@@ -110,7 +110,7 @@ class WallRain(unittest.TestCase):
         gpu.wall_loader=SimpleNamespace(poll=lambda key:[1])
         key=('cstrike','flat')
         view=(0,32,32,0,0,0)
-        gpu.wall_stamp=(key,view,.6,1,640,480)
+        gpu.wall_stamp=(key,view,.6,1,640,480,90.)
         gpu.wall_time=1
         gpu.view=gpu.color=gpu.wall_cache=gpu.ctx
         data=dict(wall_view=(key,view,1),alpha=.6,intensity=1)
@@ -185,3 +185,33 @@ class WallRain(unittest.TestCase):
             pack_into('<3f',data,144,-1,0,0)
             path.write_bytes(data)
             self.assertEqual(list(wr.mesh(path,glow=True)[11::12]),[1,1,1])
+
+    def test_render_pose_and_zoom(self):
+        demo=goldsrc.Demo()
+        packets=bytearray(header())
+        for t,x,yaw in ((.01,10,359),(.02,12,1)):
+            packet=bytearray(frame(t))
+            pack_into('<6f',packet,13,x,20,32,0,yaw,0)
+            packets.extend(packet)
+        packets.extend(pack('<BfI28xf',4,.02,2,45))
+        list(demo.read(io.BytesIO(packets)))
+        at=demo.camera_at
+        source=(None,demo.camera,at,demo.motion,demo.fov)
+        with patch.dict('os.environ',{},clear=True):
+            pose,fov=wr.render_pose(source,at+.005)
+            self.assertAlmostEqual(pose[0],13,places=4)
+            self.assertAlmostEqual(pose[4],2,places=4)
+            self.assertEqual(fov,45)
+            self.assertAlmostEqual(wr.camera(pose,800,600,1,[],1,1,fov)[7],2.414214,places=5)
+            self.assertLess(wr.render_pose(source,at+.5)[0][0],16)
+        list(demo.read(io.BytesIO(packets)))
+        self.assertEqual(demo.camera_at,at)
+
+    def test_stale_pose_blocks_projection(self):
+        from dx11 import Renderer
+        gpu=Renderer()
+        gpu.wall_failed=False
+        gpu.wall_loader=object()
+        data=dict(wall_view=(('cstrike','flat'),(0,)*6,1,None,90),intensity=1)
+        self.assertFalse(gpu.wall_pass(800,600,data,1.041))
+        self.assertEqual(gpu.wall_status,'STALE VIEW')

@@ -461,7 +461,9 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         panel.report(now,report)
         parser=getattr(demo,'parser',None)
         if report and folder and getattr(parser,'camera',None):
-            panel.wall_view=((str(folder),parser.map_name),parser.camera,now)
+            panel.wall_view=((str(folder),parser.map_name),parser.camera,
+                             getattr(parser,'camera_at',now),getattr(parser,'motion',None),
+                             getattr(parser,'fov',90.))
         elif report:
             panel.wall_view=None
         if audio and report:
@@ -482,7 +484,7 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if tracker and tracker.events:
             panel.effect=(now,tracker.events[-1])
             tracker.events.clear()
-        return .008 if panel.wall_view and not panel.wall_disabled else .025 if report else .10
+        return 0 if panel.wall_view and not panel.wall_disabled else .025 if report else .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
         panel.reset()
@@ -692,7 +694,10 @@ def run():
                     if previous is not demo.parser:
                         panel.reset()
                     tracker=completed
+                    prior=panel.wall_view
                     read=now+refresh_demo(panel,demo,win.demo_dir,now,tracker,audio,volume)
+                    if gpu and panel.wall_view!=prior:
+                        refresh=0
             if now>=refresh:
                 try:
                     hint=f'Opacity {alpha:.0%}   Size {zoom:.0%}' if now<hint_until else ''

@@ -184,9 +184,9 @@ The lead blends a centered voice with two slightly detuned voices on opposite si
 
 ### Wall rain
 
-Look for DX11 WALL in the source line when wall projection is active. With F3 effects enabled, wall rain runs even before the first jump. Streaks brighten the texture. The projected pass replaces flat edge streams entirely while active. DX11 uses fresh POV demo camera frames and the local GoldSrc v30 BSP world model to project falling code onto static vertical and sloped walls. World coordinates keep the columns attached during turns. Static surfaces write depth, including floors and ceilings. The pass has no game depth buffer for moving doors, players, weapons or HUD elements. Demo buffering can cause alignment lag. The default horizontal field of view is 90 degrees. Set CS_WALL_FOV to match your actual horizontal view if needed. Zoom changes are not tracked.
+Look for DX11 WALL in the source line when wall projection is active. With F3 effects enabled, wall rain runs even before the first jump. Streaks brighten the texture. The projected pass replaces flat edge streams entirely while active. DX11 uses fresh POV demo camera frames and the local GoldSrc v30 BSP world model to project falling code onto static vertical and sloped walls. World coordinates keep the columns attached during turns. Static surfaces write depth, including floors and ceilings. The pass has no game depth buffer for moving doors, players, weapons or HUD elements. Demo buffering can cause alignment lag. The projection uses the latest demo client-data field of view when present, with a 90 degree fallback. CS_WALL_FOV overrides it.
 
-The renderer looks for the map under cstrike, cstrike_downloads and valve. While loading, after 350 ms without a camera update, in Tk mode or without a supported map, the regular edge streams remain available. Set CS_WALL_RAIN=0 to use screen-space rain only. No map or game files are modified.
+The renderer looks for the map under cstrike, cstrike_downloads and valve. While loading, in Tk mode or without a supported map, the regular edge streams remain available. Set CS_WALL_RAIN=0 to use screen-space rain only. No map or game files are modified.
 
 ### HUD timing and workers
 
@@ -203,3 +203,9 @@ The display reads a single shared-memory snapshot. New updates replace unread on
 ### Checking projection alignment
 
 With DX11 WALL active, teal outlines trace shared corners and ledges of the local map even at rest. Check a wall-to-floor junction while standing still, then turn slowly. A persistent offset can indicate a camera or FOV mismatch. Drift only during turns can come from demo delay. The lines mark shared non-flat edges, excluding triangle diagonals, texture seams and unmatched edges. Opaque fixed func_wall and func_illusionary brushes join the depth pass. Moving objects remain unsupported. Set CS_WALL_EDGES=0 before launch to hide the outlines.
+
+### Camera timing and map selection
+
+The console prints the selected BSP path. The first matching map wins. To specify the installation, set CS_MAP_ROOT to the directory containing maps. Original game textures stay visible under the projected lighting. The overlay cannot independently verify which copy the game loaded.
+
+A new demo camera sample triggers a HUD refresh. The renderer estimates motion for up to 16 ms using consecutive demo frames and skips prediction across discontinuities. Set CS_CAMERA_PREDICT=0 to display only sampled poses. STALE VIEW suppresses wall rendering after 40 ms without a fresh camera sample. The console's p95 camera read to submit measures time from parsing to renderer submission. It excludes demo write delay and desktop composition. A low value alone cannot prove alignment.

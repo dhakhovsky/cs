@@ -31,7 +31,7 @@ def _demo(requests,results):
         try:
             report=demo.poll(folder,on_frame=tracker.add)
             parser=getattr(demo,'parser',None)
-            snapshot=None if not parser else (parser.map_name,parser.camera,parser.viewport)
+            snapshot=None if not parser else (parser.map_name,parser.camera,parser.viewport,parser.camera_at,parser.motion,parser.fov)
             results.put((epoch,demo.path,before is not parser,snapshot,report,tracker,None))
             # Queue serialization is asynchronous. Never mutate a queued snapshot.
             tracker=next_tracker(tracker)
@@ -90,7 +90,8 @@ class DemoTask:
                 if snapshot:
                     if changed or self.parser is None:
                         self.parser=SimpleNamespace()
-                    self.parser.map_name,self.parser.camera,self.parser.viewport=snapshot
+                    (self.parser.map_name,self.parser.camera,self.parser.viewport,
+                     self.parser.camera_at,self.parser.motion,self.parser.fov)=snapshot
                 self.report=report
                 return tracker
         if folder and now>=due:

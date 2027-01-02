@@ -289,15 +289,17 @@ class Renderer:
         import wall_rain
         if not self.wall_loader:
             self.wall_loader=wall_rain.Loader()
-        key,view,at=source
-        if now-at>.35:
+        key,_,at=source[:3]
+        view,fov=wall_rain.render_pose(source,now)
+        if now-at>.040:
+            self.wall_status='STALE VIEW'
             return
         mesh=self.wall_loader.poll(key)
         if not mesh:
             self.wall_status='LOADING' if self.wall_loader.future else 'NO MAP'
             return
         d,c=self.device,self.ctx
-        stamp=(key,view,data['alpha'],data['intensity'],w,h)
+        stamp=(key,view,data['alpha'],data['intensity'],w,h,fov)
         if self.wall_stamp==stamp and now-self.wall_time<1/60:
             call(c,33,None,0,None,None)
             call(c,47,None,self.color,self.wall_cache)
@@ -334,7 +336,7 @@ class Renderer:
                 self.wall_buffers.append((buf,count))
             self.wall_key=key
         vs,ps,constants,raster=self.wall_program
-        params=wall_rain.camera(view,w,h,now,data['rain_levels'],data['alpha'],data['intensity'])
+        params=wall_rain.camera(view,w,h,now,data['rain_levels'],data['alpha'],data['intensity'],fov)
         mapped=Mapped()
         check(call(c,14,I,constants,0,4,0,ref(mapped)))
         try:
@@ -387,7 +389,7 @@ class Renderer:
                 print('HUD DX11 rain',status,flush=True)
                 self.last_status=status
             display=dict(data,renderer='DX11 '+status)
-            if walls:
+            if walls or status=='STALE VIEW':
                 display.update(rain=0,rain_levels=())
             self.scene.frame(rect,corner,display,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
@@ -454,6 +456,7 @@ def render(messages,layout,draw,heartbeat):
         received=deadline=restore=0
         frames=0
         ages=[]
+        camera_ages=[]
         costs=[]
         started=time.monotonic()
         while mp.parent_process().is_alive():
@@ -475,6 +478,7 @@ def render(messages,layout,draw,heartbeat):
                     gpu.u.ShowWindow(gpu.hwnd,0)
                     gpu.scene.angle=None
                     ages.clear()
+                    camera_ages.clear()
                     costs.clear()
                 visible=False
                 continue
@@ -488,6 +492,8 @@ def render(messages,layout,draw,heartbeat):
             gpu.present(rect,data,now,True,layout,draw,corner,max(0,now-sampled))
             submitted=time.monotonic()
             ages.append(max(0,now-sampled)*1000)
+            if data.get('wall_view'):
+                camera_ages.append(max(0,submitted-data['wall_view'][2])*1000)
             costs.append((submitted-now)*1000)
             if not visible or now>=restore:
                 if not gpu.u.SetWindowPos(gpu.hwnd,P(-1),l,t,r-l,b-t,0x50):
@@ -503,8 +509,11 @@ def render(messages,layout,draw,heartbeat):
             frames+=1
             if now-started>=10:
                 p95=lambda values: sorted(values)[int(.95*(len(values)-1))]
+                camera_info=(f' | p95 camera read to submit {p95(camera_ages):.1f} ms'
+                             if camera_ages else '')
+                camera_ages.clear()
                 print(f'HUD DX11 overlay {frames/(now-started):.1f} FPS | '
-                      f'p95 input age {p95(ages):.1f} ms | render {p95(costs):.1f} ms',flush=True)
+                      f'p95 input age {p95(ages):.1f} ms | render {p95(costs):.1f} ms{camera_info}',flush=True)
                 ages.clear()
                 costs.clear()
                 frames=0

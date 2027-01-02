@@ -10,6 +10,8 @@ struct WallVertex {
     float2 wall : TEXCOORD0;
     nointerpolation uint flags : TEXCOORD1;
     noperspective float3 bary : TEXCOORD2;
+    float3 relative : TEXCOORD3;
+    nointerpolation float3 faceNormal : TEXCOORD4;
 };
 WallVertex WallVS(uint id:SV_VertexID,uint instance:SV_InstanceID) {
     uint k=instance*3;
@@ -24,6 +26,8 @@ WallVertex WallVS(uint id:SV_VertexID,uint instance:SV_InstanceID) {
     float3 across=float3(c.yz,0)/max(length(c.yz),.0001);
     float3 normal=cross(float3(a.w,b.xy)-a.xyz,float3(b.zw,c.x)-a.xyz);
     normal/=max(length(normal),.0001);
+    v.relative=d;
+    v.faceNormal=normal;
     float3 down=normal*normal.z-float3(0,0,1);
     down/=max(length(down),.0001);
     v.wall=float2(dot(world,across),dot(world,down));
@@ -52,6 +56,10 @@ float4 WallPS(WallVertex i):SV_TARGET {
     float fade=band<4 ? bands0[band%4] : bands1[band%4];
     // Always animate visible walls, tapering around the reticle.
     fade=(.65+.35*fade)*(1-.82*smoothstep(.36,.495,edge));
+    // Cool grazing light follows the surface normal and the camera.
+    float grazing=1-saturate(abs(dot(normalize(i.relative),i.faceNormal)));
+    float light=strength*(.025+.115*grazing*grazing)*(1-smoothstep(96.,780.,length(i.relative)));
+    rim+=(1-rim.a)*float4(float3(.085,.64,.72)*light,light);
     float col=floor(i.wall.x/7);
     float speed=3+hash1(col)*5;
     float2 cell=float2(i.wall.x/7,i.wall.y/9+hash1(col+23)*31-eye.w*speed);
