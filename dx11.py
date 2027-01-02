@@ -211,6 +211,7 @@ class Renderer:
             return
         mesh=self.wall_loader.poll(key)
         if not mesh:
+            self.wall_status='LOADING' if self.wall_loader.future else 'NO MAP'
             return
         d,c=self.device,self.ctx
         stamp=(key,view,data['alpha'],data['intensity'],w,h)
@@ -289,13 +290,23 @@ class Renderer:
         call(c,50,None,self.view,(F*4)())
         m=Mapped()
         if show:
+            self.wall_status=('FX OFF' if not data['intensity'] else
+                              'OFF' if self.wall_failed else 'NO VIEW')
             try:
                 walls=self.wall_pass(w,h,data,now)
             except Exception as error:
                 print('Wall rain disabled',error,flush=True)
                 self.wall_failed=True
+                self.wall_status="ERROR"
                 walls=False
-            self.scene.frame(rect,corner,dict(data,rain=3,rain_levels=(.8,),renderer='DX11 WALL') if walls else data,now,elapsed,layout,draw)
+            status='WALL' if walls else self.wall_status
+            if status!=getattr(self,'last_status',None):
+                print('HUD DX11 rain',status,flush=True)
+                self.last_status=status
+            display=dict(data,renderer='DX11 '+status)
+            if walls:
+                display.update(rain=3,rain_levels=(.8,))
+            self.scene.frame(rect,corner,display,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
             check(call(c,14,I,self.buffer,0,4,0,ref(m)))
             try:
@@ -347,6 +358,8 @@ def render(messages,layout,draw,heartbeat):
         msg=W.MSG()
         received=deadline=restore=0
         frames=0
+        ages=[]
+        costs=[]
         started=time.monotonic()
         while mp.parent_process().is_alive():
             while gpu.u.PeekMessageW(ref(msg),None,0,0,1):
@@ -366,6 +379,8 @@ def render(messages,layout,draw,heartbeat):
                 if visible:
                     gpu.u.ShowWindow(gpu.hwnd,0)
                     gpu.scene.angle=None
+                    ages.clear()
+                    costs.clear()
                 visible=False
                 continue
             rect,corner,data=message
@@ -374,7 +389,11 @@ def render(messages,layout,draw,heartbeat):
                 gpu.u.ShowWindow(gpu.hwnd,0)
                 visible=False
                 continue
-            gpu.present(rect,data,now,True,layout,draw,corner,now-received)
+            sampled=data.get('sampled_at',received)
+            gpu.present(rect,data,now,True,layout,draw,corner,max(0,now-sampled))
+            submitted=time.monotonic()
+            ages.append(max(0,now-sampled)*1000)
+            costs.append((submitted-now)*1000)
             if not visible or now>=restore:
                 if not gpu.u.SetWindowPos(gpu.hwnd,P(-1),l,t,r-l,b-t,0x50):
                     raise OSError('Cannot place DX11 overlay above CS')
@@ -388,7 +407,11 @@ def render(messages,layout,draw,heartbeat):
                 frames=0
             frames+=1
             if now-started>=10:
-                print(f'HUD DX11 overlay {frames/(now-started):.1f} FPS',flush=True)
+                p95=lambda values: sorted(values)[int(.95*(len(values)-1))]
+                print(f'HUD DX11 overlay {frames/(now-started):.1f} FPS | '
+                      f'p95 input age {p95(ages):.1f} ms | render {p95(costs):.1f} ms',flush=True)
+                ages.clear()
+                costs.clear()
                 frames=0
                 started=now
             deadline=max(now,deadline)+1/fps

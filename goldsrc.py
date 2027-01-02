@@ -77,6 +77,7 @@ class Demo:
         self.pos=544
         self.camera=None
         self.map_name=None
+        self.viewport=None
     def read(self,f,limit=100000):
         f.seek(0)
         header=f.read(544)
@@ -87,6 +88,9 @@ class Demo:
         if header[:8]!=b'HLDEMO\0\0' or unpack_from('<I',header,8)[0]!=5:
             raise ValueError('Expected a GoldSrc protocol 5 POV demo')
         self.map_name=header[16:276].split(b'\0')[0].decode('ascii','replace')
+        self.map_name=self.map_name.replace(chr(92),'/').split('/')[-1]
+        if self.map_name.lower().endswith('.bsp'):
+            self.map_name=self.map_name[:-4]
         end=unpack_from('<I',header,540)[0]
         f.seek(0,2)
         stop=min(end or f.tell(),f.tell())
@@ -114,7 +118,12 @@ class Demo:
             self.pos=next_pos
             if kind==1:
                 state=decode(data,t)
+                # ref_params_t can describe a pillarboxed viewport inside hl.exe.
+                self.viewport=unpack_from('<4i',data,212)
                 camera=unpack_from('<6f',data,4)
+                if state and not any(camera[:3]):
+                    offset=unpack_from('<3f',data,116)
+                    camera=tuple(a+b for a,b in zip(state.xyz,offset))+unpack_from('<3f',data,240)
                 self.camera=camera if state and all(math.isfinite(v) and abs(v)<100000 for v in camera) else None
                 yield state
             elif kind in (2,5):

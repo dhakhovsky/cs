@@ -158,7 +158,7 @@ The dial pulses silver for 320 ms on the configured jump input (wheel up, wheel 
 
 ### Hardware rendering
 
-The optional Windows GPU renderer uses a Direct3D 11 hardware device and compiles hud.hlsl locally. Before displaying the HUD it verifies a transparent background, blended pixels and a text glyph. The console prints “HUD Direct3D 11 hardware ready” after the check. If the graphics process exits, the sampler launches the previous Tk renderer. The compatibility renderer (TK) starts by default. F11 swaps TK and DX11 during play without resetting the audio or the set. CS_RENDERER=dx11 starts directly in GPU mode. A three-second presentation stall while focused restores TK.
+The default Windows GPU renderer uses a Direct3D 11 hardware device and compiles hud.hlsl locally. Before displaying the HUD it verifies a transparent background, blended pixels and a text glyph. The console prints “HUD Direct3D 11 hardware ready” after the check. If the graphics process exits, the sampler launches the previous Tk renderer. The compatibility renderer (TK) is the fallback. F11 swaps TK and DX11 during play without resetting the audio or the set. CS_RENDERER=tk explicitly selects the fallback. A three-second presentation stall while focused restores TK.
 
 The renderer animates between telemetry samples. CS_GPU_FPS sets a target from 30 to 144, default 120. The console reports measured overlay FPS every ten seconds of continuous visibility. This measures overlay submissions only. Windows presentation includes a copy back to a layered window. If game performance suffers, try CS_GPU_FPS=60. Use borderless or windowed CS. Exclusive fullscreen remains unsupported.
 
@@ -187,3 +187,9 @@ The lead blends a centered voice with two slightly detuned voices on opposite si
 Look for DX11 WALL in the source line when wall projection is active. With F3 effects enabled, wall rain runs even before the first jump. Streaks brighten the texture. A thin strip of screen rain stays visible on both sides even when facing open sky. DX11 uses fresh POV demo camera frames and the local GoldSrc v30 BSP world model to project falling code onto static vertical walls. World coordinates keep the columns attached during turns. Static surfaces write depth, including floors and ceilings. The pass has no game depth buffer for moving doors, players, weapons or HUD elements. Demo buffering can cause alignment lag. The default horizontal field of view is 90 degrees. Set CS_WALL_FOV to match your actual horizontal view if needed. Zoom changes are not tracked.
 
 The renderer looks for the map under cstrike, cstrike_downloads and valve. While loading, after 350 ms without a camera update, in Tk mode or without a supported map, the regular edge streams remain available. Set CS_WALL_RAIN=0 to use screen-space rain only. No map or game files are modified.
+
+### HUD timing and workers
+
+The input loop sends work to separate demo, audio and display processes. A background thread handles logging. The demo worker accepts one pending read at a time. Audio drops commands older than 350 ms and invalidates earlier commands on mute. Under overload, bounded queues can skip HUD snapshots, audio cues or HUD log rows. Focus changes discard pending demo results.
+
+Every ten seconds the DX11 console shows overlay FPS, 95th percentile input age when rendering starts, and 95th percentile render and submission time. These exclude physical display latency. DX11 WALL indicates active map projection. NO VIEW means the live camera is unavailable. NO MAP indicates missing or unsupported map geometry. F11 switches between DX11 and TK. On ultrawide displays the overlay uses the recorded viewport to avoid the black side bars when the game reports a narrower view.

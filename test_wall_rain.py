@@ -121,3 +121,25 @@ class WallRain(unittest.TestCase):
             with patch('dx11.shader',side_effect=RuntimeError('redraw')):
                 with self.assertRaisesRegex(RuntimeError,'redraw'):
                     gpu.wall_pass(640,480,data,1.02)
+
+    def test_default_dx11_with_tk_override(self):
+        from overlay import prefer_gpu
+        with patch.dict('os.environ',{},clear=True):
+            self.assertTrue(prefer_gpu())
+        with patch.dict('os.environ',CS_RENDERER='TK'):
+            self.assertFalse(prefer_gpu())
+
+    def test_pillarbox_viewport(self):
+        from overlay import game_rect
+        demo=goldsrc.Demo()
+        packet=bytearray(frame(.2))
+        pack_into('<4i',packet,9+212,0,0,1440,900)
+        h=bytearray(header())
+        pack_into('<260s',h,16,b'maps/de_test.bsp')
+        list(demo.read(io.BytesIO(h+packet)))
+        self.assertEqual(demo.map_name,'de_test')
+        rect=(-5120,0,0,1440)
+        self.assertEqual(game_rect(rect,demo.viewport),(-3712,0,-1408,1440))
+        self.assertEqual(game_rect(rect,(1435,0,2250,1440)),(-3685,0,-1435,1440))
+        self.assertEqual(game_rect(rect,(0,0,0,0)),rect)
+        self.assertEqual(game_rect(rect,(0,0,5120,1440)),rect)

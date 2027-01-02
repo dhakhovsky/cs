@@ -4,17 +4,16 @@ import ctypes as C
 from ctypes import wintypes as W
 import multiprocessing as mp
 import os
-import json
 import sys
 import queue
 import hop_fx
+import hud_tasks
 import evolving
 import steering
 import lettering
 import harmony
 import time
 from game_copilot import Windows, KEYS
-from goldsrc import LiveDemo
 
 GREEN='#60ebbe'
 AMBER='#ffca70'
@@ -359,6 +358,12 @@ def render_tk(messages):
                 hide()
                 previous=None
             continue
+        # Skip superseded snapshots if Tk fell behind.
+        try:
+            while message is not None:
+                message=messages.get_nowait()
+        except queue.Empty:
+            pass
         last=time.monotonic()
         if message is None:
             break
@@ -414,6 +419,27 @@ def render_tk(messages):
         if recap:
             draw_recap(canvas,recap,width,height,s)
     root.destroy()
+
+def game_rect(rect,viewport):
+    """Keep the effects inside a centered game view on wide monitors."""
+    if not viewport:
+        return rect
+    l,t,r,b=rect
+    x,y,w,h=viewport
+    width,height=r-l,b-t
+    if not (320<=w<=16384 and 240<=h<=16384 and 1<=w/h<=4 and width>0 and height>0):
+        return rect
+    if x>=0 and y>=0 and abs(2*x+w-width)<=2 and abs(2*y+h-height)<=2:
+        return l+x,t+y,l+x+w,t+y+h
+    if width/height>2.4 and w/h<2.1:
+        # On some displays the recorded view uses unscaled game coordinates.
+        size=round(height*w/h)
+        left=l+(width-size)//2
+        return left,t,left+size,b
+    return rect
+
+def prefer_gpu():
+    return os.getenv('CS_RENDERER','dx11').strip().lower()!='tk'
 
 def bounds(win):
     rect=W.RECT()
@@ -504,9 +530,9 @@ def stalled(gpu,active,now,started,last_frame):
 def run():
     dpi()
     win=Windows(capture=False)
-    demo=LiveDemo()
+    demo=hud_tasks.DemoTask()
     panel=Dashboard()
-    gpu=os.getenv('CS_RENDERER','tk').lower()=='dx11'
+    gpu=prefer_gpu()
     messages,child,heartbeat=start_display(gpu)
     started=time.monotonic()
     stream='--hud-stream' in sys.argv
@@ -523,18 +549,32 @@ def run():
         zoom=max(.6,min(2,float(os.getenv('CS_HUD_SCALE','1'))))
     except ValueError:
         zoom=1
-    audio=evolving.Audio()
+    audio=hud_tasks.AudioTask()
+    log=hud_tasks.LogTask() if stream else None
     last_recap=None
     tracker=evolving.Landings()
     volume=hop_fx.setting('CS_FX_VOLUME',.75)
     intensity=hop_fx.setting('CS_FX_VISUAL',1.)
     fx_hint=hint_until=0
     held=set()
-    refresh=read=next_log=0
+    refresh=read=next_log=health=0
     print('Overlay ready | F2 sound | F3 effects | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
         while True:
             now=time.monotonic()
+            if now>=health:
+                health=now+2
+                if not demo.worker.is_alive():
+                    print('Restarting HUD demo worker',flush=True)
+                    demo.close()
+                    demo=hud_tasks.DemoTask()
+                    panel.reset()
+                    tracker=evolving.Landings()
+                    read=0
+                if not audio.worker.is_alive():
+                    print('Restarting HUD audio worker',flush=True)
+                    audio.close()
+                    audio=hud_tasks.AudioTask()
             focused=win.focused()
             pressed={key for key in (33,34,35,36,113,114,117,120,121,122) if focused and win.down(key)}
             if 120 in pressed:
@@ -567,7 +607,7 @@ def run():
             if enabled and (pressed-held)&{113,114}:
                 if 113 in pressed-held:
                     volume=0 if volume>=1 else min(1.,volume+.25)
-                    audio.volume=volume
+                    audio.send('volume',volume)
                     if not volume: audio.mute()
                 if 114 in pressed-held:
                     intensity=0 if intensity>=1 else min(1.,intensity+.25)
@@ -601,7 +641,18 @@ def run():
                 event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w,audio,volume)
                 if event and not panel.issue:
                     audio.gesture(event,volume)
-                if now>=read:
+                previous=demo.parser
+                try:
+                    completed=demo.tick(win.demo_dir,now,read)
+                except RuntimeError as error:
+                    print('HUD demo task:',error,flush=True)
+                    demo.pause()
+                    completed=None
+                    read=now+2
+                if completed is not None:
+                    if previous is not demo.parser:
+                        panel.reset()
+                    tracker=completed
                     read=now+refresh_demo(panel,demo,win.demo_dir,now,tracker,audio,volume)
             if now>=refresh:
                 try:
@@ -611,7 +662,12 @@ def run():
                     if active:
                         last_recap=tracker.summary(now) or last_recap
                     view=live_view(panel,tracker,now,gpu,summary=last_recap,volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
-                    messages.put_nowait((bounds(win),corner,view) if active else False)
+                    if active:
+                        viewport=getattr(getattr(demo,'parser',None),'viewport',None)
+                        view["sampled_at"]=now
+                        messages.put_nowait((game_rect(bounds(win),viewport),corner,view))
+                    else:
+                        messages.put_nowait(False)
                     if stream and now>=next_log:
                         next_log=now+.02
                         row=dict(at=now,visible=active)
@@ -624,13 +680,16 @@ def run():
                                 row.update(demo=demo.path.name,demo_ms=r.get('demo_ms'),
                                            grounded=r.get('grounded'),eligible_turns=r.get('eligible_turns',0),
                                            age_ms=round((now-panel.updated)*1000))
-                        print('HUD:'+json.dumps(row,separators=(',',':')),flush=True)
+                        log.rows.put_nowait(row)
                 except queue.Full:
                     pass
                 refresh=now+((.008 if gpu else .02) if active else .15)
             time.sleep((.004 if gpu else .008) if active else .035)
     finally:
         audio.close()
+        demo.close()
+        if log:
+            log.close()
         stop_display(messages,child)
 
 if __name__=='__main__':
