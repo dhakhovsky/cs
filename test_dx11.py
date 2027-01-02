@@ -116,3 +116,25 @@ class Graphics(unittest.TestCase):
                 self.assertEqual(gpu.geometry,(w,64))
         finally:
             gpu.close()
+
+    def test_live_jump_audio_precedes_demo_without_duplicate(self):
+        from unittest.mock import Mock, call
+        from types import SimpleNamespace
+        from overlay import refresh_demo
+        from test_overlay import sample
+        from evolving import Landings
+        p=Dashboard()
+        p.jump='up'
+        p.report(1,sample())
+        audio=Mock()
+        for t in (1.01,1.04,1.08):
+            p.inputs(t,[],0,0,1,audio,.6)
+        audio.play.assert_called_once_with(None,.6)
+        tracker=Landings()
+        tracker.cues.extend([None,(3,4)])
+        demo=SimpleNamespace(parser=None,poll=lambda *a,**kw:sample())
+        refresh_demo(p,demo,None,1.12,tracker,audio,.6)
+        self.assertEqual(audio.play.call_args_list,[call(None,.6),call((3,4),.6)])
+        tracker.cues.append(None)
+        refresh_demo(p,demo,None,1.55,tracker,audio,.6)
+        self.assertEqual(audio.play.call_count,3)

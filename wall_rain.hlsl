@@ -18,7 +18,14 @@ WallVertex WallVS(uint id:SV_VertexID,uint instance:SV_InstanceID) {
     float depth=dot(d,forwardAxis.xyz);
     WallVertex v;
     v.pos=float4(dot(d,rightAxis.xyz)*forwardAxis.w,dot(d,upAxis.xyz)*rightAxis.w,depth-1,depth);
-    v.wall=float2(dot(world.xy,c.yz),-world.z);
+    // Project gravity onto each face. Keep both texture axes in world units
+    // so columns follow the incline without stretching across sloped masonry.
+    float3 across=float3(c.yz,0)/max(length(c.yz),.0001);
+    float3 normal=cross(float3(a.w,b.xy)-a.xyz,float3(b.zw,c.x)-a.xyz);
+    normal/=max(length(normal),.0001);
+    float3 down=normal*normal.z-float3(0,0,1);
+    down/=max(length(down),.0001);
+    v.wall=float2(dot(world,across),dot(world,down));
     v.drawRain=c.w;
     return v;
 }

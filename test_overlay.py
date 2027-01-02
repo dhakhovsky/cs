@@ -316,7 +316,8 @@ class InputMusic(unittest.TestCase):
         self.assertFalse(view['gains'])
         p.report(1.1,sample())
         p.inputs(1.6,[],0,0,-1,audio,.7)
-        self.assertEqual(audio.play.call_count,3)
+        self.assertEqual(audio.play.call_count,4)
+        audio.play.assert_called_with(None,.7)
         self.assertFalse(p.view(1.6)['fire'])
 
     def test_strafe_key_down_without_mouse(self):

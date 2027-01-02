@@ -38,7 +38,7 @@ def mesh(path):
         nx,ny,nz=unpack_from('<3f',planes,20*plane)
         sign=-1 if side else 1
         # Transparent surfaces still write depth, masking rain on farther walls.
-        wall=abs(nz)<.12
+        wall=abs(nz)<.85
         texture=unpack_from('<I',info,40*tex+32)[0]
         offset=unpack_from('<I',textures,4+texture*4)[0]
         if offset!=0xffffffff:

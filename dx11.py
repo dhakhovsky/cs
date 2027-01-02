@@ -298,7 +298,7 @@ class Renderer:
             return
         d,c=self.device,self.ctx
         stamp=(key,view,data['alpha'],data['intensity'],w,h)
-        if self.wall_stamp==stamp and now-self.wall_time<1/30:
+        if self.wall_stamp==stamp and now-self.wall_time<1/60:
             call(c,33,None,0,None,None)
             call(c,47,None,self.color,self.wall_cache)
             call(c,33,None,1,ref(self.view),None)
@@ -388,7 +388,7 @@ class Renderer:
                 self.last_status=status
             display=dict(data,renderer='DX11 '+status)
             if walls:
-                display.update(rain=3,rain_levels=(.8,))
+                display.update(rain=0,rain_levels=())
             self.scene.frame(rect,corner,display,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
             check(call(c,14,I,self.buffer,0,4,0,ref(m)))

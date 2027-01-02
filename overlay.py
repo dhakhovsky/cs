@@ -36,6 +36,7 @@ class Dashboard:
         self.jump=os.getenv("CS_JUMP","up")
         self.wall_disabled=os.getenv("CS_WALL_RAIN","1")=="0"
         self.jump_at=None
+        self.sounded_at=-100
         self.input_at=-100
         self.input_chain=0
         self.preview_fire=None
@@ -78,11 +79,12 @@ class Dashboard:
                 (self.jump=='space' and 'space' in keys and 'space' not in self.keys)):
             self.jump_at=t
             # One musical onset per wheel burst, never infer UPS or a landing.
+            if audio and volume and t-self.sounded_at>=.30:
+                self.sounded_at=t
+                audio.play(None if t-self.updated<2 else 'input',volume)
             if t-self.updated>=2 and t-self.input_at>=.30:
                 self.input_chain=self.input_chain+1 if t-self.input_at<.95 else 1
                 self.input_at=t
-                if audio:
-                    audio.play('input',volume)
                 if t>=self.next_preview:
                     self.preview_fire=t
                     self.next_preview=t+hop_fx.FIRE_GAP
@@ -473,15 +475,14 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
                     panel.burst(now,cue[1])
             if audio:
                 for cue in tracker.cues:
-                    if cue is None and now-panel.input_at<.4:
-                        panel.input_at=-100
+                    if cue is None and now-panel.sounded_at<.4:
                         continue
                     audio.play(cue,volume)
             tracker.cues.clear()
         if tracker and tracker.events:
             panel.effect=(now,tracker.events[-1])
             tracker.events.clear()
-        return .033 if panel.wall_view and not panel.wall_disabled else .10
+        return .008 if panel.wall_view and not panel.wall_disabled else .025 if report else .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
         panel.reset()
@@ -662,6 +663,7 @@ def run():
                 panel.rain_trail=hop_fx.RainTrail()
                 panel.jump_at=None
                 panel.preview_fire=None
+                panel.sounded_at=-100
                 panel.input_at=-100
                 panel.input_chain=0
                 panel.next_preview=0

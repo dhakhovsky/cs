@@ -175,7 +175,7 @@ class Header(C.Structure):
 
 class Audio:
     def __init__(self):
-        self.pending=deque()
+        self.pending=deque(maxlen=3)
         self.alerts=deque()
         self.gestures=deque(maxlen=6)
         self.volume=0.
@@ -223,13 +223,17 @@ class Audio:
         def check(code):
             if code:
                 raise OSError('waveOut error '+str(code))
+        kernel=C.WinDLL('kernel32')
+        kernel.CreateEventW.restype=C.c_void_p
+        event=C.c_void_p(kernel.CreateEventW(None,0,0,None))
+        buffers=[]
         try:
-            check(api.waveOutOpen(C.byref(handle),-1,fmt,0,0,0))
+            if not event:
+                raise OSError('Could not create audio completion event')
+            check(api.waveOutOpen(C.byref(handle),-1,fmt,event,0,0x50000))  # CALLBACK_EVENT
             synth=Synth()
             session=Session()
-            spacing=0
             frames=RATE//100  # 10 ms per stereo block
-            buffers=[]
             for _ in range(3):
                 buf=C.create_string_buffer(frames*4)
                 h=Header(C.addressof(buf),frames*4)
@@ -240,13 +244,13 @@ class Audio:
                     if not self.running:
                         break
                     while h.flags&16 and self.running:
-                        time.sleep(.002)
+                        if kernel.WaitForSingleObject(event,30)==-1:
+                            raise OSError("Audio buffer wait failed")
                     try:
                         if self.alerts and synth.cut_age>=.38:
                             self.alerts.popleft()
                             synth.cut()
-                        spacing=max(0,spacing-1)
-                        if self.pending and not spacing:
+                        if self.pending:
                             cue=self.pending.popleft()
                             session.touch(synth.instrument,time.monotonic(),landing=cue is not None)
                             if cue=='input':
@@ -256,7 +260,6 @@ class Audio:
                                 synth.instrument.sparkle(True)
                             else:
                                 synth.change(*cue)
-                            spacing=6
                         if self.gestures:
                             event=self.gestures.popleft()
                             if isinstance(event,int):
@@ -288,3 +291,5 @@ class Audio:
                 for buf,h in buffers:
                     api.waveOutUnprepareHeader(handle,C.byref(h),C.sizeof(h))
                 api.waveOutClose(handle)
+            if event:
+                kernel.CloseHandle(event)

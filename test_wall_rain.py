@@ -143,3 +143,15 @@ class WallRain(unittest.TestCase):
         self.assertEqual(game_rect(rect,(1435,0,2250,1440)),(-3685,0,-1435,1440))
         self.assertEqual(game_rect(rect,(0,0,0,0)),rect)
         self.assertEqual(game_rect(rect,(0,0,5120,1440)),rect)
+
+    def test_sloped_wall(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder,'slope.bsp')
+            data=world()
+            pack_into('<3f',data,124,-.8,0,.6)
+            from struct import unpack_from
+            verts=unpack_from('<I',data,4+3*8)[0]
+            for idx in (2,3):
+                pack_into('<f',data,verts+12*idx,112)
+            path.write_bytes(data)
+            self.assertEqual(list(wr.mesh(path)[11::12]),[1,1,0])
