@@ -94,15 +94,16 @@ def paint_disc(canvas,s,steer):
     h=r*TILT
     gpu=hasattr(type(canvas),'disc')
     if gpu:
-        canvas.disc(x,y,2*r,2*h,DISC,.54)
+        canvas.disc(x,y,2.6*r,2.6*h,DISC,.54)
     else:
-        canvas.create_oval(x-r,y-h,x+r,y+h,fill=DISC,outline='',
-                           stipple='gray50',tags='steering_disc')
+        for size,pattern in ((1.22,'gray12'),(.96,'gray25'),(.68,'gray50')):
+            canvas.create_oval(x-r*size,y-h*size,x+r*size,y+h*size,fill=DISC,outline='',
+                               stipple=pattern,tags='steering_disc')
     for (_,dx,dy),amount in zip(DIRECTIONS,steer['glows']):
         if amount<=0:
             continue
         if gpu:
-            canvas.disc(x,y,2*r,2*h,'#ff946d',amount,dx,dy)
+            canvas.disc(x,y,2.6*r,2.6*h,'#ff946d',amount,dx,dy)
             continue
         # Approximate the soft shader edge with nested elliptical arcs on Tk.
         angle=math.degrees(math.atan2(-dy,dx))
@@ -146,10 +147,22 @@ def paint(canvas,label,s,steer,keys,gap=0):
     if a is not None:
         length=steer.get("needle",26)
         half_width=6+length*.035
-        blade=(*project(a,0,LIFT,-half_width),*project(a,0,LIFT,half_width),*project(a,length,LIFT))
-        canvas.create_polygon(*(v*s for v in blade),fill=tint,outline='')
+        base=project(a,0,LIFT)
+        tip=project(a,length,LIFT)
+        if hasattr(type(canvas),'wisp'):
+            canvas.wisp(*[v*s for v in (*base,*tip)],half_width*s,tint)
+        else:
+            # Soft stippled aura around a pale tapered core.
+            for size,pattern in ((1.55,'gray12'),(.88,'gray25'),(.44,'gray50')):
+                w=half_width*size
+                blade=(*project(a,0,LIFT,-w),*project(a,0,LIFT,w),*tip)
+                canvas.create_polygon(*(v*s for v in blade),fill=tint,outline='',stipple=pattern)
+            line([*base,*tip],white,1.2)
     else:
-        line([cx-1,cy,cx+1,cy],white,4)
+        if hasattr(type(canvas),'wisp'):
+            canvas.sprite(cx*s,cy*s,12*s,10*s,white,.68,1)
+        else:
+            line([cx-1,cy,cx+1,cy],white,3)
     tilt=round(min(abs(a),180-abs(a))) if a is not None else None
     side='LEFT' if m<0 else 'RIGHT' if m else 'VERTICAL'
     direction='↑' if a and a>0 else '↓'

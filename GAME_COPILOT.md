@@ -119,7 +119,7 @@ The KEY and MOUSE strips show the last second, newest on the right. Upper marks 
 
 With CS focused, each jump input plays a stereo lead note even before recording. Wheel ticks within 300 ms count as one trigger. A and D play softer chord notes on key-down, even without mouse motion. The arrow and jump glow work immediately.
 
-In INPUT ONLY mode a jump produces a decorative burst at most once every six seconds. Three jump inputs less than 950 ms apart start the falling symbols. These effects reflect input rhythm only. Record a fresh gc_ demo for measured speed, confirmed takeoffs, landing bass and impact, gain-based effects and loss warnings. F2 controls the mix and F3 the visuals.
+In INPUT ONLY mode a jump produces a decorative burst at most once every ten seconds. Three jump inputs less than 950 ms apart start the falling symbols. These effects reflect input rhythm only. Record a fresh gc_ demo for measured speed, confirmed takeoffs, landing bass and impact, gain-based effects and loss warnings. F2 controls the mix and F3 the visuals.
 
 ### After a set
 
@@ -144,9 +144,9 @@ The first hop uses takeoff to landing. Subsequent hops in the same set compare c
 
 The centered HUD reserves an unmarked circle around the crosshair. At 1080p and default zoom it is about 456 pixels across. Speed and the direction dial sit above it, stats flank it and the mouse timing trace sits below it. The recap leaves these positions fixed. F10 still cycles through the compact corner layouts.
 
-On a positive net hop, one large silver firework launches near a screen edge (80% left or right, 20% top or bottom). Sparks can travel across the crosshair. The burst dissolves over up to 4.8 seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. The GPU blends individual particles at up to 10% opacity. The fallback uses a separate 10% opacity layer. Bursts are spaced at least six seconds apart and never overlap. F3 scales or disables them. A flat or losing landing cancels the celebration.
+On a positive net hop, one large silver firework launches near a screen edge (80% left or right, 20% top or bottom). Sparks can travel across the crosshair. The burst dissolves over up to nine seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. The GPU blends individual particles at up to 6.5% opacity. The fallback uses a separate 6.5% opacity layer. Bursts are spaced at least ten seconds apart and never overlap. F3 scales or disables them. A flat or losing landing lets the active burst finish.
 
-Three consecutive net gains start faint green symbols falling along both screen edges. Each gain adds a band farther inward through nine gains, keeping the middle 24% of the screen clear. A flat or losing hop resets the streak. F3 controls the density.
+Three consecutive net gains start tightly spaced ten-character streams falling along both screen edges. Each gain adds a band farther inward through nine gains, keeping the middle 36% of the screen clear. A flat or losing hop resets the streak immediately. Existing symbols continue falling and fade over nine seconds. A new streak restores only the bands earned again. F3 controls the density.
 
 ### Clean gains
 
@@ -176,6 +176,6 @@ Music uses four original themes in shuffled order. A pause over 1.6 seconds betw
 
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The stereo slide and double buzz bypass these effects. Muting or losing focus clears the hall and echo.
 
-A solid pointer rotates above a borderless translucent dark red disc. A and D light the left and right edges, W the far edge and S the near edge. Each press flashes, settles while held and fades independently over 250 ms on release. The angle readout reports the original mouse angle. The pointer grows with live speed, reaching 2.5 disc radii at 300 UPS and 2.8 at 350 UPS. Without live speed, its length responds to mouse movement over 40 ms. This does not measure game speed. An idle mouse still shows the center dot.
+A pale luminous pointer with translucent wisps rotates above a soft dark-red haze. Its bright tip marks the direction and speed. A and D light the left and right edges, W the far edge and S the near edge. Each press flashes, settles while held and fades independently over 250 ms on release. The angle readout reports the original mouse angle. The pointer grows with live speed, reaching 2.5 disc radii at 300 UPS and 2.8 at 350 UPS. Without live speed, its length responds to mouse movement over 40 ms. This does not measure game speed. An idle mouse still shows the center dot.
 
 The lead blends a centered voice with two slightly detuned voices on opposite sides. Its soft attack leaves room for the electronic launch.

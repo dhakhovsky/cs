@@ -145,7 +145,7 @@ class Fireworks(unittest.TestCase):
         for call in canvas.create_line.call_args_list:
             self.assertEqual(call.args[:2],fx.burst_origin(1920,1080,123))
         canvas.reset_mock()
-        fx.fireworks(canvas,1920,1080,36,2.9,1,123)
+        fx.fireworks(canvas,1920,1080,36,5.4,1,123)
         calls=canvas.create_line.call_args_list
         start=fx.burst_origin(1920,1080,123)[0]
         self.assertTrue(any((c.args[2]-960)*(start-960)<0 for c in calls))
@@ -166,12 +166,36 @@ class Fireworks(unittest.TestCase):
         self.assertTrue(65<sides<95)
 
     def test_no_burst(self):
-        for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,4.81,1)]:
+        for delta,age,level in [(0,.2,1),(-8,.2,1),(30,.2,0),(30,9.01,1)]:
             c=Mock()
             fx.fireworks(c,1280,720,delta,age,level,3)
             c.create_line.assert_not_called()
 
 class StreakRain(unittest.TestCase):
+    def test_slow_fade_and_partial_recovery(self):
+        trail=fx.RainTrail()
+        self.assertEqual(trail.update(0,0),())
+        self.assertEqual(trail.update(6,1),(1,)*4)
+        self.assertGreater(min(trail.update(0,2)),.9)
+        self.assertEqual(trail.update(0,5.5),(.5,)*4)
+        self.assertEqual(trail.update(3,5.5),(1,.5,.5,.5))
+        self.assertEqual(trail.update(0,10),(.5,))
+        self.assertEqual(trail.update(0,14.5),())
+
+    def test_fade_keeps_gpu_stream_geometry(self):
+        from gpu_scene import Scene,GLYPHS
+        def render(alpha):
+            scene=Scene([40]*len(GLYPHS))
+            scene.depth=1
+            fx.rain(scene,1920,1080,1,3,2,1,levels=(alpha,))
+            return scene.items
+        full,half=render(1),render(.5)
+        self.assertTrue(full)
+        self.assertEqual(len(full),len(half))
+        for a,b in zip(full,half):
+            self.assertEqual(a[:7],b[:7])
+            self.assertAlmostEqual(a[7]/2,b[7])
+
     def test_stable_bands(self):
         for w,h,scale in [(1920,1080,1),(1024,768,.8),(3440,1440,2)]:
             previous=set()
@@ -185,7 +209,7 @@ class StreakRain(unittest.TestCase):
                 self.assertLess(left,.06*w)
                 self.assertGreater(right,.94*w)
                 inset=max(min(x,w-x) for x,y in points)
-                self.assertLess(inset,.38*w)
+                self.assertLess(inset,.32*w)
                 if previous:
                     self.assertGreater(inset,max(min(x,w-x) for x,y in previous))
                 else:
@@ -223,13 +247,16 @@ class LongFade(unittest.TestCase):
         p.burst(1,20)
         p.burst(1.5,30)
         self.assertEqual(p.view(2.6)['fire'],[(1,20)])
-        self.assertFalse(p.view(5.95)['fire'])
-        p.burst(6,20)
-        self.assertFalse(p.view(6)['fire'])
-        p.burst(7,30)
-        self.assertEqual(p.view(7)['fire'],[(7,30)])
+        p.burst(5,-10)
+        self.assertEqual(p.view(9.95)["fire"],[(1,20)])
+        self.assertGreater(fx.fire_alpha(5),fx.fire_alpha(8))
+        self.assertEqual(fx.fire_alpha(9),0)
+        p.burst(10,20)
+        self.assertFalse(p.view(10)["fire"])
+        p.burst(11,30)
+        self.assertEqual(p.view(11)["fire"],[(11,30)])
         c=Mock()
-        fx.fireworks(c,1920,1080,30,3.8,1,123)
+        fx.fireworks(c,1920,1080,30,7.3,1,123)
         self.assertTrue(c.create_line.called)
         self.assertTrue(all(call.kwargs['stipple']=='gray12' for call in c.create_line.call_args_list))
 

@@ -46,6 +46,7 @@ class Dashboard:
     def reset(self):
         self.effect=None
         self.issue=None
+        self.rain_trail=hop_fx.RainTrail()
         self.fire=deque(maxlen=1)
         self.next_fire=0
         self.cap=None
@@ -63,11 +64,9 @@ class Dashboard:
         self.keys=()
 
     def burst(self,now,net):
-        if net<=0:
-            self.fire.clear()
-        elif now>=self.next_fire:
+        if net>0 and now>=self.next_fire:
             self.fire.append((now,net))
-            self.next_fire=now+6
+            self.next_fire=now+hop_fx.FIRE_GAP
 
     def inputs(self,t,keys,x,y,w,audio=None,volume=0):
         pressed=[side for key,side in (('A',-1),('D',1)) if key in keys and key not in self.keys]
@@ -84,7 +83,7 @@ class Dashboard:
                     audio.play('input',volume)
                 if t>=self.next_preview:
                     self.preview_fire=t
-                    self.next_preview=t+6
+                    self.next_preview=t+hop_fx.FIRE_GAP
         self.steering.add(t,keys,x,y)
         event=self.gesture.update(t,self.steering.key,self.steering.motion)
         if event:
@@ -337,7 +336,7 @@ def render_tk(messages):
 
     canvas,hwnd=layer(root,.6)
     mist=tk.Toplevel(root)
-    sparks,fx_handle=layer(mist,.10)
+    sparks,fx_handle=layer(mist,.065)
     applied=None
     fx_rect=None
     def hide():
@@ -397,6 +396,7 @@ def render_tk(messages):
         if fire:
             sparks.delete('all')
             for at,net in fire:
+                mist.attributes("-alpha",hop_fx.fire_alpha(last-at))
                 hop_fx.fireworks(sparks,r-l,b-t,net,last-at,data['intensity'],int(at*1000))
             if fx_rect!=rect:
                 mist.geometry(f'{r-l}x{b-t}')
@@ -407,7 +407,7 @@ def render_tk(messages):
             u.ShowWindow(fx_handle,0)
             fx_rect=None
         if rain:
-            hop_fx.rain(canvas,width,height,s,rain,last,data['intensity'])
+            hop_fx.rain(canvas,width,height,s,rain,last,data['intensity'],levels=data.get('rain_levels',()))
             canvas.tag_lower('rain')
         if recap:
             draw_recap(canvas,recap,width,height,s)
@@ -458,8 +458,9 @@ def live_view(panel,tracker,now,gpu,**settings):
     rain=tracker.runs.rain(now)
     if now-panel.updated>=2:
         rain=panel.input_chain if now-panel.input_at<.95 else 0
+    levels=panel.rain_trail.update(rain if settings.get('intensity',1) else 0,now)
     return dict(panel.view(now),renderer='DX11' if gpu else 'TK',
-                rain=rain,**settings)
+                rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 
 def start_display(gpu):
     messages=mp.Queue(2)
@@ -566,6 +567,7 @@ def run():
                 panel.issue=None
                 panel.effect=None
                 panel.fire.clear()
+                panel.rain_trail=hop_fx.RainTrail()
                 panel.jump_at=None
                 panel.preview_fire=None
                 panel.input_at=-100

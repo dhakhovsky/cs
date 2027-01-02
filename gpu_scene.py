@@ -43,6 +43,12 @@ class Scene:
     def disc(self,x,y,w,h,color,opacity,dx=0,dy=0):
         self.sprite(x,y,w,h,color,opacity,6,z=dx,v=dy)
 
+    def wisp(self,x,y,tx,ty,radius,color):
+        dx,dy=tx-x,ty-y
+        length=math.hypot(dx,dy)
+        self.sprite((x+tx)/2,(y+ty)/2,length+4*radius,4*radius,
+                    color,1,7,math.atan2(dy,dx),length,radius)
+
     def create_polygon(self,x,y,u,v,a,b,fill,**kw):
         # Rotate into the triangle's base frame. Pack apex offset and height sign.
         dx,dy=u-x,v-y
@@ -80,8 +86,8 @@ class Scene:
         if fill=='#030609':
             return  # One shader pass composites the glyph and its soft shadow.
         if kw.get('tags')=='rain':
-            depth=self.depth
-            self.sprite(x,y,22*depth,28*depth,fill,.035*depth,1)
+            depth=self.depth*kw.get('rain_alpha',1.)
+            self.sprite(x,y,22*self.depth,28*self.depth,fill,.035*depth,1)
             self.text(x,y,text,fill,abs(font[1]),opacity=.25*depth)
         else:
             self.text(x,y,text,fill,abs(font[1]))
@@ -98,7 +104,7 @@ class Scene:
             return
         if data.get('rain'):
             for self.depth,weight in ((.81,.43),(1.,1.)):
-                hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight,layer=int(self.depth<1))
+                hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight,layer=int(self.depth<1),levels=data.get('rain_levels',()))
         self.x,self.y=x-l,y-t
         cx,cy=(400 if corner=='center' else 320)*s,steering.DIAL_Y*s
         steer=data['steer'].copy()
@@ -128,8 +134,8 @@ class Scene:
             at,net=fire[-1]
             u=(now-at)/hop_fx.FIRE_TIME
             if 0<=u<1:
-                reach=math.hypot(w,h)*(.46+.24*hop_fx.strength(net))*intensity
-                sprite=[*hop_fx.burst_origin(w,h,int(at*1000)),reach,max(.6,h/1080),1,1,1,.10,4,0,0,0]
+                reach=math.hypot(w,h)*(.59+.30*hop_fx.strength(net))*intensity
+                sprite=[*hop_fx.burst_origin(w,h,int(at*1000)),reach,max(.6,h/1080),1,1,1,.065,4,0,0,0]
                 for i in (0,768):
                     yield array('f',[w,h,u,int(at*1000)%4096+i]+sprite*768),768
         for i in range(0,len(self.items),1024):

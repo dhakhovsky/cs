@@ -87,7 +87,11 @@ def paint(canvas,s,delta,age,intensity):
         canvas.create_text(445*s+1,y+1,text=msg,font=font,fill='#050814')
         canvas.create_text(445*s,y,text=msg,font=font,fill=colors[2])
 
-FIRE_TIME=4.8
+FIRE_TIME=9.0
+FIRE_GAP=10.0
+
+def fire_alpha(age):
+    return .065*(1-bloom(min(1,max(0,(age/FIRE_TIME-.32)/.68))))
 
 def bloom(t):
     # Ease into motion, then coast through the fading tail.
@@ -118,12 +122,12 @@ def fireworks(canvas,width,height,delta,age,intensity,seed):
     x,y=burst_origin(width,height,seed)
     u=age/FIRE_TIME
     count=24+round(16*power)
-    reach=math.hypot(width,height)*(.46*intensity+.24*power)
+    reach=math.hypot(width,height)*(.59*intensity+.30*power)
     rotation=rng.random()*math.tau
     for k in range(count):
         angle=rotation+math.tau*(k+rng.uniform(-.28,.28))/count
-        distance=reach*rng.uniform(.54,1.)
-        lifetime=rng.uniform(.78,1.)
+        distance=reach*rng.uniform(.38,1.)
+        lifetime=rng.uniform(.89,1.)
         if not 0<=u<lifetime:
             continue
         v=u/lifetime
@@ -131,14 +135,14 @@ def fireworks(canvas,width,height,delta,age,intensity,seed):
             r=distance*bloom(t)
             return (x+r*math.cos(angle),y+r*math.sin(angle)+short*.12*t*t)
         head=point(v)
-        tail=point(max(0,v-.065))
-        w=max(1,min(6,short/900*(1+3*power)*(1-v)))
+        tail=point(max(0,v-.085))
+        w=max(1,min(6,short/800*(2+4*power)*(1-v)))
         canvas.create_line(*tail,*head,fill=palette[k%2],width=w,
                            stipple='gray75' if v<.16 else 'gray50' if v<.37 else 'gray25' if v<.62 else 'gray12',tags='sparks')
         pulse=glint(age,v,angle,lifetime)
         if pulse>.12:
             a,b=head
-            radius=min(14.,short/1080*(9+5*power))*pulse
+            radius=min(20.,short/1080*(13+7*power))*pulse
             core=max(.65,radius*.24)
             canvas.create_oval(a-core,b-core,a+core,b+core,fill=palette[2],outline='',tags='sparks')
             if radius>2:
@@ -147,21 +151,38 @@ def fireworks(canvas,width,height,delta,age,intensity,seed):
                                       a-radius*.8,b,a-core,b-core,
                                       fill='#ffffff',outline='',tags='sparks')
 
-def rain(canvas,width,height,s,streak,now,intensity,layer=0):
+RAIN_FADE=9.0
+
+class RainTrail:
+    """Let each earned band dissolve independently of the gameplay streak."""
+    def __init__(self):
+        self.last=[]
+
+    def update(self,streak,now):
+        active=max(0,min(7,streak-2))
+        self.last[:active]=[now]*active
+        while self.last and now-self.last[-1]>=RAIN_FADE:
+            self.last.pop()
+        return tuple(1-bloom(max(0,(now-t)/RAIN_FADE)) for t in self.last)
+
+def rain(canvas,width,height,s,streak,now,intensity,layer=0,levels=()):
     """Add bands from both screen edges without relocating existing streams."""
     if streak<3 or not intensity:
         return
     glyphs='01ABCDEF79<>:+*#%/='
-    colors=('#aaffda','#53eaa4','#25bd82','#168765','#13634e')
+    colors=('#aaffda','#76f8ba','#53eaa4','#37d695','#25bd82',
+            '#1aa578','#168765','#13795c','#13634e','#10503f')
     rng=random.Random(472+layer)
     font=('Consolas',-max(6,round(13*s)),'bold')
     margin=max(5,9*s)
-    band=(width*.38-margin)/7
+    band=(width*.32-margin)/7
     if band<=0:
         return
-    lanes=max(1,round(3*intensity))
-    spacing=15*s
+    lanes=max(1,round(5*intensity))
+    spacing=12*s
     for level in range(min(7,streak-2)):
+        alpha=levels[level] if levels else 1.
+        gpu=hasattr(type(canvas),'disc')
         for lane in range(lanes):
             for side in (-1,1):
                 inset=margin+band*(level+(lane+rng.uniform(.05,.8))/lanes)
@@ -174,6 +195,10 @@ def rain(canvas,width,height,s,streak,now,intensity,layer=0):
                     y=head-k*spacing
                     if y<0 or y>height:
                         continue
+                    # Tk has no per-glyph opacity. Retire glyphs in stable order.
+                    if not gpu and alpha<((seed*31+lane*17+k*47+side*11)%101+.5)/101:
+                        continue
                     glyph=glyphs[(seed+k*7+int(now*5))%len(glyphs)]
                     canvas.create_text(x,y,text=glyph,font=font,fill=color,
-                                       stipple='gray25' if k<2 else 'gray12',tags='rain')
+                                       stipple='gray25' if k<3 and alpha>.55 else 'gray12',tags='rain',
+                                       **({'rain_alpha':alpha} if gpu else {}))

@@ -64,7 +64,7 @@ class LiveMovement(unittest.TestCase):
             self.assertTrue(200<x<440 and 0<y<130)
             canvas=Mock()
             paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=110),[])
-            self.assertEqual(canvas.create_polygon.call_count,1)
+            self.assertEqual(canvas.create_polygon.call_count,3)
             self.assertIn((x,y),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
 
     def test_directional_highlights(self):
@@ -82,7 +82,7 @@ class LiveMovement(unittest.TestCase):
             self.assertEqual(tuple(glow[-2:]),direction)
             canvas=Mock()
             paint_disc(canvas,1,view)
-            canvas.create_oval.assert_called_once()
+            self.assertEqual(canvas.create_oval.call_count,3)
             self.assertEqual(canvas.create_arc.call_count,3)
             labels=Mock()
             paint(canvas,labels,1,view,key)
