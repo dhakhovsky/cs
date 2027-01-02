@@ -291,7 +291,8 @@ class Renderer:
             self.wall_loader=wall_rain.Loader()
         key,_,at=source[:3]
         view,fov=wall_rain.render_pose(source,now)
-        if now-at>.040:
+        visibility=wall_rain.camera_visibility(now-at)
+        if not visibility:
             self.wall_status='STALE VIEW'
             return
         mesh=self.wall_loader.poll(key)
@@ -336,7 +337,7 @@ class Renderer:
                 self.wall_buffers.append((buf,count))
             self.wall_key=key
         vs,ps,constants,raster=self.wall_program
-        params=wall_rain.camera(view,w,h,now,data['rain_levels'],data['alpha'],data['intensity'],fov)
+        params=wall_rain.camera(view,w,h,now,data['rain_levels'],data['alpha']*visibility,data['intensity'],fov)
         mapped=Mapped()
         check(call(c,14,I,constants,0,4,0,ref(mapped)))
         try:

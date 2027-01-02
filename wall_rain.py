@@ -111,6 +111,11 @@ def mesh(path,glow=False):
             batch[j]=int(batch[j])|other
     return batch
 
+def camera_visibility(age):
+    # Demo writes arrive in bursts. Hold through normal gaps and fade on loss.
+    t=max(0.,min(1.,(age-.20)/.15))
+    return 1.-t*t*(3.-2.*t)
+
 def render_pose(source,now):
     # Advance only through a short handoff. Never accumulate estimates.
     _,view,at,*extra=source
@@ -131,6 +136,10 @@ def camera(view,w,h,now,levels,alpha,intensity,recorded_fov=90.):
     except ValueError:
         fov=90
     focal=1/tan(radians(fov if 5<=fov<=150 else 90)/2)
+    # Treat recorded FOV as a 4:3 reference. Explicit overrides are
+    # already horizontal angles for the actual viewport.
+    if not os.getenv('CS_WALL_FOV'):
+        focal*=min(1.,4*h/(3*w))
     return array('f',[x,y,z,now%4096,cp*ca,cp*sa,-sp,focal,
         cr*sa-sr*sp*ca,-cr*ca-sr*sp*sa,-sr*cp,focal*w/h,
         cr*sp*ca+sr*sa,cr*sp*sa-sr*ca,cr*cp,alpha*min(1,intensity),

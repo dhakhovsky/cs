@@ -213,5 +213,16 @@ class WallRain(unittest.TestCase):
         gpu.wall_failed=False
         gpu.wall_loader=object()
         data=dict(wall_view=(('cstrike','flat'),(0,)*6,1,None,90),intensity=1)
-        self.assertFalse(gpu.wall_pass(800,600,data,1.041))
+        self.assertFalse(gpu.wall_pass(800,600,data,1.36))
         self.assertEqual(gpu.wall_status,'STALE VIEW')
+
+    def test_camera_bursts_and_widescreen(self):
+        for age in (.039,.041,.08,.15,.2):
+            self.assertEqual(wr.camera_visibility(age),1)
+        self.assertAlmostEqual(wr.camera_visibility(.275),.5)
+        self.assertEqual(wr.camera_visibility(.36),0)
+        with patch.dict('os.environ',{},clear=True):
+            for w,h in ((1024,768),(1440,900),(1920,1080)):
+                data=wr.camera((0,)*6,w,h,1,[],1,1)
+                self.assertAlmostEqual(data[7]*w/2,h*2/3,places=4)
+                self.assertAlmostEqual(data[11],4/3,places=5)
