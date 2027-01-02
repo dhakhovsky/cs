@@ -172,6 +172,8 @@ A plays a lower note on the left and D a higher one on the right. Holding either
 
 Jump inputs advance the melody in input mode. With live demo data, confirmed takeoffs take over. Strafe notes use the same harmony without advancing the jump tune.
 
+With live demo data, consecutive net speed gains change the music at the next takeoff. Three gains shift the phrase from D minor to D major. Five bring in double-tracked synthesized electric guitar an octave below the lead. Seven add a syncopated drum-and-bass pattern with sub bass. Each jump schedules just six sixteenth notes at the recent hop cadence. A flat or losing hop resets the arrangement on the next jump. Input-only mode keeps the base arrangement.
+
 Music uses four original themes in shuffled order. A pause over 1.6 seconds between jump events after a landing starts a new attempt. The next two attempts enter the same theme at different notes and chords. The fourth switches theme. All four play before the shuffle repeats. The loss and speed-cut warnings stay consistent.
 
 The music passes through a stereo hall with softened high-frequency reflections and up to 3.6 seconds of decay. A separate alternating echo starts at approximately 203 ms on the left and 304 ms on the right. The stereo slide and double buzz bypass these effects. Muting or losing focus clears the hall and echo.

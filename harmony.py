@@ -5,7 +5,7 @@ from array import array
 import math
 import random
 
-from score import chord as voicing, Ensemble
+from score import chord as voicing, Ensemble, brighten, rock_sample
 # Two takeoffs per chord. Repeat the opening contour with a different ending.
 PHRASE=(69,72,74,69, 69,72,67,64, 67,70,69,65, 69,72,67,64)
 THEMES=(
@@ -42,6 +42,7 @@ class Session:
             player.cursor=(0,4,8)[self.take]
             player.step=player.cursor
             player.streak=0
+            player.major=False
         self.played |= landing
         self.last=now
 
@@ -134,10 +135,13 @@ def warm_notes():
     for stage in range(6):
         launch(stage)
         landing_hit(stage)
-    from score import CHORDS
+    from score import CHORDS,MAJOR
     for n in set().union(*THEMES):
         lead(n)
-    for notes in CHORDS:
+        lead(brighten(n))
+        for voice in ('guitar','double'):
+            rock_sample(voice,brighten(n)-12)
+    for notes in CHORDS+MAJOR:
         for n in notes[1:4]:
             pad_tone(n)
 
@@ -149,10 +153,11 @@ class Instrument:
         self.melody=PHRASE
         self.cursor=0
         self.streak=0
+        self.major=False
 
     def strafe(self,side):
         # Two inner voices of the same chord. Never move the lead cursor.
-        notes=voicing(self.step)
+        notes=voicing(self.step,self.major)
         self.space.band.strafe(notes[1 if side<0 else 2],side)
         self.space.remaining=max(self.space.remaining,2*RATE)
 
@@ -165,10 +170,15 @@ class Instrument:
         if lift:
             self.space.launches.append((launch(stage),0))
             self.step=self.cursor
+            self.major=self.streak>=3
+            chord=voicing(self.step,self.major)
             note=self.melody[self.cursor]
+            if self.major:
+                note=brighten(note)
+            self.space.band.takeoff(note,chord[0],self.streak)
             self.cursor=(self.cursor+1)%len(self.melody)
             self.space.voices.append((0,note))
-            self.space.pad.enter(voicing(self.step)[1:4],self.space.band.beat)
+            self.space.pad.enter(chord[1:4],self.space.band.beat)
             self.space.remaining=int(4.6*RATE)
         else:
             self.impacts.append((landing_hit(stage),0))
@@ -176,7 +186,7 @@ class Instrument:
 
     def landing(self,delta,interval=.54):
         self.streak=self.streak+1 if delta>0 else 0
-        self.space.band.landing(self.step,delta,self.streak,interval)
+        self.space.band.landing(self.step,delta,self.streak,interval,self.major)
 
     def block(self,n):
         mix=[0.]*n
@@ -345,6 +355,7 @@ class Space:
             right[i]=fade*(.86*r+.13*dr+.225*(y-w))
         self.filters=x,y,z,w,dl,dr
         self.remaining=max(0,self.remaining-n)
+        self.band.mix_drums(left,right)
         # Mix after all sends so the takeoff transient never repeats.
         for _ in range(len(self.launches)):
             clip,pos=self.launches.popleft()

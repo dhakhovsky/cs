@@ -120,7 +120,7 @@ class Synth:
             self.losses=0
         self.losses=self.losses+1 if net<0 else 0
         self.loss_strength=min(1.,abs(net)/45+.15*max(0,self.losses-1))
-        self.loss_hz=440*2**((chord(self.instrument.step)[0]+12-69)/12)
+        self.loss_hz=440*2**((chord(self.instrument.step,self.instrument.major)[0]+12-69)/12)
         self.instrument.landing(net,self.age)
         # Landing adds impact without advancing the tune.
         self.instrument.sparkle(False,delta)

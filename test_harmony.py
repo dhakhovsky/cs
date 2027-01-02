@@ -106,7 +106,9 @@ class MusicalHud(unittest.TestCase):
             player=Instrument()
             for i,n in enumerate(PHRASE*2):
                 player.sparkle(True)
-                self.assertEqual(player.space.voices[-1],(0,n))
+                from score import brighten
+                expected=brighten(n) if i>=3 else n
+                self.assertEqual(player.space.voices[-1],(0,expected))
                 before=list(player.space.voices)
                 for j in range(turns):
                     player.gesture(((-1)**j,j%3!=0,j))
@@ -167,3 +169,29 @@ class MusicalHud(unittest.TestCase):
         end=len(launch(5)[0])
         self.assertTrue(any(l!=r for l,r in samples[:end]))
         self.assertFalse(any(l or r for l,r in samples[end:]))
+
+    def test_every_major_phrase_uses_the_chord(self):
+        from score import brighten,chord
+        from harmony import THEMES
+        for theme in THEMES:
+            for i,pitch in enumerate(theme):
+                notes=chord(i,True)
+                self.assertIn(brighten(pitch)%12,[n%12 for n in notes[1:4]])
+                self.assertTrue(all(n%12 in (2,4,6,7,9,11,1) for n in notes))
+
+    def test_streak_arrangement_and_reset(self):
+        a=Synth()
+        for gains in range(9):
+            player=a.instrument
+            player.space.band.voices.clear()
+            player.sparkle(True)
+            self.assertEqual(player.major,gains>=3)
+            self.assertEqual(len(player.space.band.voices),2 if gains>=5 else 0)
+            self.assertEqual(bool(player.space.band.drums),gains>=7)
+            a.change(10,10)
+        a.change(12,-2)
+        player.space.band.voices.clear()
+        player.sparkle(True)
+        self.assertFalse(player.major)
+        self.assertFalse(player.space.band.voices)
+        self.assertFalse(any(pos<0 for _,pos,_,_ in player.space.band.drums))
