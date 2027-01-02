@@ -16,7 +16,37 @@ def map_path(folder,name):
         if path.is_file():
             return path
 
-def mesh(path):
+def static_faces(entities,models,total):
+    # Include opaque fixed brushwork (platforms, trim and steps). Dynamic
+    # brushes have no reliable pose in the external renderer.
+    seen=set()
+    for block in re.findall(rb'[{]([^{}]*)[}]',bytes(entities)):
+        props=dict(re.findall(rb'"([^"]*)"\s*"([^"]*)"',block))
+        if props.get(b'classname') not in (b'func_wall',b'func_illusionary'):
+            continue
+        model=props.get(b'model',b'')
+        if not re.fullmatch(rb'[*][1-9][0-9]{0,5}',model):
+            continue
+        idx=int(model[1:])
+        if idx>=len(models)//64 or props.get(b'rendermode',b'0')!=b'0':
+            continue
+        if props.get(b'effects',b'0')==b'128':
+            continue
+        try:
+            origin=tuple(map(float,props.get(b'origin',b'0 0 0').split()))
+        except ValueError:
+            continue
+        if len(origin)!=3 or not all(isfinite(v) and abs(v)<100000 for v in origin):
+            continue
+        first,count=unpack_from('<II',models,64*idx+56)
+        if first+count>total or (idx,origin) in seen:
+            continue
+        seen.add((idx,origin))
+        for face in range(first,first+count):
+            yield face,origin
+
+
+def mesh(path,glow=False):
     with path.open('rb') as f:
         data=f.read(64*1024*1024+1)
     if len(data)>64*1024*1024 or len(data)<124 or unpack_from('<i',data)[0]!=30:
@@ -31,7 +61,10 @@ def mesh(path):
     if not count or first+count>len(faces)//20:
         raise ValueError('Invalid world model')
     batch=array('f')
-    for face in range(first,first+count):
+    borders={}
+    from itertools import chain
+    world=((i,(0,0,0)) for i in range(first,first+count))
+    for face,origin in chain(world,static_faces(lump(0),models,len(faces)//20)):
         plane,side,start,n,tex=unpack_from('<HHIHH',faces,20*face)
         if n<3 or n>1024 or start+n>len(indices)//4:
             raise ValueError('Invalid face edges')
@@ -41,9 +74,11 @@ def mesh(path):
         wall=abs(nz)<.85
         texture=unpack_from('<I',info,40*tex+32)[0]
         offset=unpack_from('<I',textures,4+texture*4)[0]
+        solid=True
         if offset!=0xffffffff:
             name=bytes(textures[offset:offset+16]).split(b'\0')[0].lower()
-            wall &= not name.startswith((b'sky',b'!',b'null',b'clip',b'trigger'))
+            solid=not name.startswith((b'sky',b'!',b'null',b'clip',b'trigger'))
+        wall &= solid
         points=[]
         for j in range(start,start+n):
             edge=unpack_from('<i',indices,j*4)[0]
@@ -51,11 +86,27 @@ def mesh(path):
             point=unpack_from('<3f',verts,vertex*12)
             if not all(isfinite(x) and abs(x)<100000 for x in point):
                 raise ValueError('Invalid BSP vertex')
-            points.append(point)
+            points.append(tuple(a+b for a,b in zip(point,origin)) if any(origin) else point)
         for j in range(1,n-1):
+            if glow and solid:
+                # Each bit identifies the edge opposite one triangle vertex.
+                # Skip fan diagonals and only light shared, non-flat creases.
+                for u,v,bit in ((j,j+1,2),(j+1,0,4),(0,j,8)):
+                    if (v==0 and u!=n-1) or (u==0 and v!=1):
+                        continue
+                    a,b=points[u],points[v]
+                    key=(a,b) if a<b else (b,a)
+                    borders.setdefault(key,[]).append((len(batch)+11,bit,(nx,ny,nz)))
             batch.extend((*points[0],*points[j],*points[j+1],-ny*sign,nx*sign,float(wall)))
             if len(batch)>12*250000:
                 raise ValueError('World mesh too large')
+    for entries in borders.values():
+        if len(entries)!=2:
+            continue
+        (i,mask,a),(j,other,b)=entries
+        if abs(sum(x*y for x,y in zip(a,b)))<.995:
+            batch[i]=int(batch[i])|mask
+            batch[j]=int(batch[j])|other
     return batch
 
 def camera(view,w,h,now,levels,alpha,intensity):
@@ -87,7 +138,7 @@ class Loader:
                 self.future.cancel()
             def load():
                 path=map_path(*key)
-                return mesh(path) if path else None
+                return mesh(path,glow=os.getenv('CS_WALL_EDGES','1')!='0') if path else None
             self.future=self.pool.submit(load)
         if self.future and self.future.done():
             try:

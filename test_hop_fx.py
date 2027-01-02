@@ -286,3 +286,38 @@ class LongFade(unittest.TestCase):
         self.assertTrue(c.create_polygon.called)
         self.assertTrue(any(max(call.args[::2])-min(call.args[::2])>10
                             for call in c.create_polygon.call_args_list))
+
+class Playback(unittest.TestCase):
+    def test_strafe_does_not_replace_completion_handle(self):
+        import ctypes as C
+        from collections import deque
+        from unittest.mock import patch
+        from evolving import Audio
+        audio=Audio.__new__(Audio)
+        audio.running=True
+        audio.volume=.6
+        audio.pending=deque()
+        audio.alerts=deque()
+        audio.gestures=deque()
+        kernel,api=Mock(),Mock()
+        kernel.CreateEventW.return_value=12345
+        def opened(ptr,*args):
+            ptr._obj.value=1
+            audio.gestures.append(-1)
+            return 0
+        api.waveOutOpen.side_effect=opened
+        api.waveOutPrepareHeader.return_value=0
+        def write(handle,ptr,size):
+            ptr._obj.flags=16
+            return 0
+        api.waveOutWrite.side_effect=write
+        def wait(handle,timeout):
+            self.assertEqual(handle.value,12345)
+            audio.running=False
+            return 0
+        kernel.WaitForSingleObject.side_effect=wait
+        with patch.object(C,'WinDLL',create=True,side_effect=[api,kernel]), \
+             patch('score.warm'),patch('harmony.warm_notes'):
+            audio.stream()
+        self.assertEqual(api.waveOutWrite.call_count,3)
+        self.assertEqual(kernel.CloseHandle.call_args.args[0].value,12345)

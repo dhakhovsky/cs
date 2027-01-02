@@ -225,12 +225,12 @@ class Audio:
                 raise OSError('waveOut error '+str(code))
         kernel=C.WinDLL('kernel32')
         kernel.CreateEventW.restype=C.c_void_p
-        event=C.c_void_p(kernel.CreateEventW(None,0,0,None))
+        buffer_ready=C.c_void_p(kernel.CreateEventW(None,0,0,None))
         buffers=[]
         try:
-            if not event:
+            if not buffer_ready:
                 raise OSError('Could not create audio completion event')
-            check(api.waveOutOpen(C.byref(handle),-1,fmt,event,0,0x50000))  # CALLBACK_EVENT
+            check(api.waveOutOpen(C.byref(handle),-1,fmt,buffer_ready,0,0x50000))  # CALLBACK_EVENT
             synth=Synth()
             session=Session()
             frames=RATE//100  # 10 ms per stereo block
@@ -244,7 +244,7 @@ class Audio:
                     if not self.running:
                         break
                     while h.flags&16 and self.running:
-                        if kernel.WaitForSingleObject(event,30)==-1:
+                        if kernel.WaitForSingleObject(buffer_ready,30)==-1:
                             raise OSError("Audio buffer wait failed")
                     try:
                         if self.alerts and synth.cut_age>=.38:
@@ -291,5 +291,5 @@ class Audio:
                 for buf,h in buffers:
                     api.waveOutUnprepareHeader(handle,C.byref(h),C.sizeof(h))
                 api.waveOutClose(handle)
-            if event:
-                kernel.CloseHandle(event)
+            if buffer_ready:
+                kernel.CloseHandle(buffer_ready)

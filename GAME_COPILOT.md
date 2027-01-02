@@ -199,3 +199,7 @@ Every ten seconds the DX11 console shows overlay FPS, 95th percentile input age 
 After the hidden hardware check, look for “HUD DX11 DirectComposition” and the surface dimensions in the console. The flip chain keeps frames on the GPU. The layered popup gets a transparent base once per resize. If composition setup or presentation fails, the renderer switches to layered DX11. Set CS_PRESENT=layered before launch to compare the previous path on the same map. Use F11 for the Tk fallback if the overlay is invisible.
 
 The display reads a single shared-memory snapshot. New updates replace unread ones while the renderer is busy. Audio uses three 10 ms buffers with completion events and no forced inter-cue delay. Each configured jump input burst plays immediately, including attempted jumps. The first 300 ms count as one burst. Demo takeoffs within 400 ms are suppressed for audio only. Landing feedback still depends on demo timing. These buffer durations exclude device latency.
+
+### Checking projection alignment
+
+With DX11 WALL active, teal outlines trace shared corners and ledges of the local map even at rest. Check a wall-to-floor junction while standing still, then turn slowly. A persistent offset can indicate a camera or FOV mismatch. Drift only during turns can come from demo delay. The lines mark shared non-flat edges, excluding triangle diagonals, texture seams and unmatched edges. Opaque fixed func_wall and func_illusionary brushes join the depth pass. Moving objects remain unsupported. Set CS_WALL_EDGES=0 before launch to hide the outlines.

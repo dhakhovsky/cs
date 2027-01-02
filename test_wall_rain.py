@@ -155,3 +155,33 @@ class WallRain(unittest.TestCase):
                 pack_into('<f',data,verts+12*idx,112)
             path.write_bytes(data)
             self.assertEqual(list(wr.mesh(path)[11::12]),[1,1,0])
+
+    def test_static_ledge_occludes_rain(self):
+        from struct import unpack_from
+        data=world()
+        models=unpack_from('<I',data,4+14*8)[0]
+        pack_into('<I',data,models+60,1)
+        data.extend(pack('<56xII',1,1))
+        pack_into('<I',data,8+14*8,128)
+        entity=b'{"classname" "func_wall" "model" "*1" "origin" "0 0 12"}'
+        pack_into('<II',data,4,len(data),len(entity))
+        data.extend(entity)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d,'step.bsp')
+            path.write_bytes(data)
+            mesh=wr.mesh(path)
+            self.assertEqual(list(mesh[11::12]),[1,1,0])
+            self.assertEqual(mesh[26],12)
+            path.write_bytes(data.replace(b'func_wall',b'func_door'))
+            self.assertEqual(len(wr.mesh(path)),24)
+
+    def test_only_shared_crease_lights_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder,'corner.bsp')
+            data=world()
+            path.write_bytes(data)
+            # Same 0-1 edge on wall and floor, no diagonal across the quad.
+            self.assertEqual(list(wr.mesh(path,glow=True)[11::12]),[9,1,8])
+            pack_into('<3f',data,144,-1,0,0)
+            path.write_bytes(data)
+            self.assertEqual(list(wr.mesh(path,glow=True)[11::12]),[1,1,1])
