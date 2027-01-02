@@ -181,3 +181,9 @@ The music passes through a stereo hall with softened high-frequency reflections 
 A pale luminous pointer with translucent wisps rotates above a soft dark-red haze. Its bright tip marks the direction and speed. A and D light the left and right edges, W the far edge and S the near edge. Each press flashes, settles while held and fades independently over 250 ms on release. The angle readout reports the original mouse angle. The pointer grows by one dial radius per 100 UPS, with no speed cap. At zero speed it becomes a dot. Without live speed, its length responds to mouse movement over 40 ms. This does not measure game speed. An idle mouse still shows the center dot.
 
 The lead blends a centered voice with two slightly detuned voices on opposite sides. Its soft attack leaves room for the electronic launch.
+
+### Wall rain
+
+DX11 uses fresh POV demo camera frames and the local GoldSrc v30 BSP world model to project falling code onto static vertical walls. World coordinates keep the columns attached during turns. Static surfaces write depth, including floors and ceilings. The pass has no game depth buffer for moving doors, players, weapons or HUD elements. Demo buffering can cause alignment lag. The default horizontal field of view is 90 degrees. Set CS_WALL_FOV to match your actual horizontal view if needed. Zoom changes are not tracked.
+
+The renderer looks for the map under cstrike, cstrike_downloads and valve. While loading, after 350 ms without a camera update, in Tk mode or without a supported map, the regular edge streams remain available. Set CS_WALL_RAIN=0 to use screen-space rain only. No map or game files are modified.

@@ -1,0 +1,99 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from struct import pack,pack_into
+from unittest.mock import patch
+import goldsrc
+import wall_rain as wr
+from test_goldsrc import header,frame
+
+def world():
+    lumps=[b'']*15
+    lumps[1]=pack('<4fi4fi',-1,0,0,-64,0,0,0,1,0,2)
+    lumps[2]=pack('<II16s',1,8,b'brick')
+    lumps[3]=b''.join(pack('<3f',*p) for p in [(64,0,0),(64,64,0),(64,64,64),(64,0,64),(0,0,0)])
+    lumps[6]=bytes(40)
+    lumps[7]=pack('<HHIHH8xHHIHH8x',0,0,0,4,0,1,0,4,3,0)
+    lumps[12]=pack('<12H',0,1,2,1,2,3,3,0,1,4,4,0)
+    lumps[13]=pack('<7i',0,-1,2,3,0,4,5)
+    lumps[14]=pack('<56xII',0,2)
+    buf=bytearray(pack('<I120x',30))
+    for i,lump in enumerate(lumps):
+        pack_into('<II',buf,4+8*i,len(buf),len(lump))
+        buf.extend(lump)
+    return buf
+
+class WallRain(unittest.TestCase):
+    def test_world_and_floor(self):
+        with tempfile.TemporaryDirectory() as d:
+            target=Path(d,'cstrike_downloads','maps','flat.bsp')
+            target.parent.mkdir(parents=True)
+            target.write_bytes(world())
+            base=Path(d,'cstrike')
+            self.assertEqual(wr.map_path(base,'flat'),target)
+            self.assertIsNone(wr.map_path(base,'../flat'))
+            buf=wr.mesh(target)
+            self.assertEqual(len(buf),36)
+            self.assertEqual(list(buf[11::12]),[1,1,0])
+            self.assertEqual(list(buf[6:9]),[64,64,64])
+            self.assertEqual(list(buf[9:11]),[0,-1])
+            target.write_bytes(world().replace(b'brick',b'sky00'))
+            self.assertFalse(any(wr.mesh(target)[11::12]))
+            target.write_bytes(world()[:-1])
+            with self.assertRaises(ValueError):
+                wr.mesh(target)
+
+    def test_view_from_ref_params_and_reset(self):
+        demo=goldsrc.Demo()
+        packet=bytearray(frame(.1))
+        pose=(15,20,32,10,90,0)
+        pack_into('<6f',packet,13,*pose)
+        list(demo.read(io.BytesIO(header()+packet)))
+        self.assertEqual(demo.camera,pose)
+        self.assertEqual(demo.map_name,'flat')
+        list(demo.read(io.BytesIO(header()+packet+pack('<BfI',5,.2,2))))
+        self.assertIsNone(demo.camera)
+
+    def test_projection_and_levels(self):
+        with patch.dict('os.environ',CS_WALL_FOV='90'):
+            data=wr.camera((0,0,10,0,90,0),1920,1080,22,[1,.5],.6,1)
+        self.assertEqual(len(data),24)
+        self.assertAlmostEqual(data[5],1)
+        self.assertAlmostEqual(data[8],1)
+        self.assertAlmostEqual(data[11],16/9,places=5)
+        self.assertAlmostEqual(data[14],1)
+        self.assertEqual(list(data[16:23]),[1,.5,0,0,0,0,0])
+
+    def test_live_only(self):
+        from overlay import Dashboard,live_view
+        from evolving import Landings
+        panel=Dashboard()
+        tracker=Landings()
+        panel.wall_view=(('cstrike','flat'),(0,)*6,1)
+        panel.report(1,dict(last_speed=251,peak_speed=260,hops=[]))
+        panel.rain_trail.update(4,1)
+        self.assertIsNotNone(live_view(panel,tracker,1.1,True)['wall_view'])
+        self.assertIsNone(live_view(panel,tracker,1.1,False)['wall_view'])
+        self.assertIsNone(live_view(panel,tracker,1.4,True)['wall_view'])
+
+    @unittest.skipUnless(__import__('os').name=='nt','Requires Windows DX11')
+    def test_windows_wall_pass(self):
+        from dx11 import Renderer
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder,'flat.bsp')
+            path.write_bytes(world())
+            buf=wr.mesh(path)
+        gpu=Renderer()
+        try:
+            gpu.start()
+            gpu.resize((0,0,640,480))
+            gpu.wall_failed=False
+            gpu.wall_loader=SimpleNamespace(poll=lambda key:buf,pool=SimpleNamespace(shutdown=lambda **kw:None))
+            data=dict(wall_view=(('cstrike','flat'),(0,32,32,0,0,0),1),rain=9,
+                      rain_levels=(1,)*7,alpha=.6,intensity=1)
+            self.assertTrue(gpu.wall_pass(640,480,data,1.1))
+            self.assertFalse(gpu.wall_pass(640,480,data,1.5))
+        finally:
+            gpu.close()

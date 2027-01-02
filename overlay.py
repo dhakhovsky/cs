@@ -45,6 +45,7 @@ class Dashboard:
 
     def reset(self):
         self.effect=None
+        self.wall_view=None
         self.issue=None
         self.rain_trail=hop_fx.RainTrail()
         self.fire=deque(maxlen=1)
@@ -428,6 +429,11 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if previous is not getattr(demo,'parser',None):
             panel.reset()
         panel.report(now,report)
+        parser=getattr(demo,'parser',None)
+        if report and folder and getattr(parser,'camera',None):
+            panel.wall_view=((str(folder),parser.map_name),parser.camera,now)
+        elif report:
+            panel.wall_view=None
         if audio and report:
             for _ in report.get('possible_penalties',[]):
                 audio.cut(volume)
@@ -447,7 +453,7 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if tracker and tracker.events:
             panel.effect=(now,tracker.events[-1])
             tracker.events.clear()
-        return .10
+        return .033 if panel.wall_view and panel.rain_trail.last else .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
         panel.reset()
@@ -459,7 +465,8 @@ def live_view(panel,tracker,now,gpu,**settings):
     if now-panel.updated>=2:
         rain=panel.input_chain if now-panel.input_at<.95 else 0
     levels=panel.rain_trail.update(rain if settings.get('intensity',1) else 0,now)
-    return dict(panel.view(now),renderer='DX11' if gpu else 'TK',
+    wall_view=panel.wall_view if gpu and levels and now-panel.updated<.35 else None
+    return dict(panel.view(now),wall_view=wall_view,renderer='DX11' if gpu else 'TK',
                 rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 
 def start_display(gpu):
@@ -565,6 +572,7 @@ def run():
                 audio.mute()
                 tracker=evolving.Landings()
                 panel.issue=None
+                panel.wall_view=None
                 panel.effect=None
                 panel.fire.clear()
                 panel.rain_trail=hop_fx.RainTrail()
@@ -602,6 +610,7 @@ def run():
                         row=dict(at=now,visible=active)
                         if active:
                             row.update(view,corner=corner)
+                            row.pop('wall_view',None)
                             row['steer']={k:v for k,v in view['steer'].items() if k!='history'}
                             if view['source']=='DEMO + INPUT':
                                 r=panel.latest

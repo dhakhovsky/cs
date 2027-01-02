@@ -1,0 +1,44 @@
+// Static BSP triangle fan data. Projection and depth are local to the HUD.
+cbuffer Mesh : register(b0) { float4 points[3072]; };
+cbuffer Camera : register(b1) {
+    float4 eye, forwardAxis, rightAxis, upAxis, bands0, bands1;
+};
+Texture2D letters : register(t0);
+SamplerState linearClamp : register(s0);
+struct WallVertex {
+    float4 pos : SV_POSITION;
+    float2 wall : TEXCOORD0;
+    nointerpolation float drawRain : TEXCOORD1;
+};
+WallVertex WallVS(uint id:SV_VertexID,uint instance:SV_InstanceID) {
+    uint k=instance*3;
+    float4 a=points[k], b=points[k+1], c=points[k+2];
+    float3 world=id==0 ? a.xyz : (id==1 ? float3(a.w,b.xy) : float3(b.zw,c.x));
+    float3 d=world-eye.xyz;
+    float depth=dot(d,forwardAxis.xyz);
+    WallVertex v;
+    v.pos=float4(dot(d,rightAxis.xyz)*forwardAxis.w,dot(d,upAxis.xyz)*rightAxis.w,depth-1,depth);
+    v.wall=float2(dot(world.xy,c.yz),-world.z);
+    v.drawRain=c.w;
+    return v;
+}
+float hash1(float x) { return frac(sin(x*19.73)*3758.56); }
+float4 WallPS(WallVertex i):SV_TARGET {
+    float x=i.pos.x*bands1.w;
+    float edge=min(x,1-x);
+    if(i.drawRain<.5 || edge>=.39) return 0;
+    int band=clamp(int(floor((edge+.03)/.06)),0,6);
+    float fade=band<4 ? bands0[band%4] : bands1[band%4];
+    if(fade<=0) return 0;
+    float col=floor(i.wall.x/7);
+    float speed=3+hash1(col)*5;
+    float2 cell=float2(i.wall.x/7,i.wall.y/9+hash1(col+23)*31-eye.w*speed);
+    float tail=frac(-floor(cell.y)/22)*22;
+    if(tail>10) return 0;
+    float symbol=floor(36*hash1(col*17+floor(cell.y)+floor(eye.w*3)));
+    float glyph=symbol<10 ? 16+symbol : 33+symbol-10;
+    float2 uv=(float2(fmod(glyph,16.),floor(glyph/16.))+frac(cell))/16.;
+    float ink=letters.SampleLevel(linearClamp,uv,0).r;
+    float alpha=ink*.36*upAxis.w*fade*(1-tail/11)*smoothstep(.00065,.002,i.pos.w);
+    return float4(lerp(float3(.55,1,.78),float3(.04,.65,.38),saturate(tail/4))*alpha,alpha);
+}

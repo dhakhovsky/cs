@@ -75,6 +75,8 @@ def decode(buf,t):
 class Demo:
     def __init__(self):
         self.pos=544
+        self.camera=None
+        self.map_name=None
     def read(self,f,limit=100000):
         f.seek(0)
         header=f.read(544)
@@ -84,6 +86,7 @@ class Demo:
             return
         if header[:8]!=b'HLDEMO\0\0' or unpack_from('<I',header,8)[0]!=5:
             raise ValueError('Expected a GoldSrc protocol 5 POV demo')
+        self.map_name=header[16:276].split(b'\0')[0].decode('ascii','replace')
         end=unpack_from('<I',header,540)[0]
         f.seek(0,2)
         stop=min(end or f.tell(),f.tell())
@@ -110,8 +113,12 @@ class Demo:
                 break
             self.pos=next_pos
             if kind==1:
-                yield decode(data,t)
+                state=decode(data,t)
+                camera=unpack_from('<6f',data,4)
+                self.camera=camera if state and all(math.isfinite(v) and abs(v)<100000 for v in camera) else None
+                yield state
             elif kind in (2,5):
+                self.camera=None
                 yield None
 
 def penalty_check(before,after):

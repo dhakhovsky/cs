@@ -27,7 +27,7 @@ def prototype(result,types):
 
 def call(obj,index,result,*args):
     # COM ABI: all pointer arguments are explicitly pointer-sized.
-    types=tuple(U if isinstance(a,int) else P for a in args)
+    types=tuple(F if isinstance(a,F) else U if isinstance(a,int) else P for a in args)
     address=C.cast(obj,C.POINTER(C.POINTER(P)))[0][index]
     return prototype(result,types)(address)(obj,*args)
 
@@ -92,8 +92,8 @@ def font_atlas(g,device):
         g.DeleteObject(font)
         bmp.close()
 
-def shader(device,index,entry,profile):
-    code=Path(__file__).with_name('hud.hlsl').read_bytes()
+def shader(device,index,entry,profile,filename='hud.hlsl'):
+    code=Path(__file__).with_name(filename).read_bytes()
     blob,err=P(),P()
     compile_shader=C.WinDLL('d3dcompiler_47').D3DCompile
     try:
@@ -119,6 +119,9 @@ class Renderer:
         self.hwnd=None
         self.device=P()
         self.ctx=P()
+        self.wall_failed=os.getenv('CS_WALL_RAIN','1')=='0'
+        self.wall_key=self.wall_depth=self.wall_loader=self.wall_program=None
+        self.wall_buffers=[]
 
     def start(self):
         u=self.u=C.WinDLL('user32')
@@ -144,6 +147,7 @@ class Renderer:
         self.buffer=keep(create(d,3,words(16+1024*48,2,4,0x10000,0,0),None))
         # Premultiplied ONE / INV_SRC_ALPHA for both color and alpha.
         blend=keep(create(d,20,words(0,0,*([1,2,6,1,2,6,1,15]*8))))
+        self.vs,self.ps,self.blend=vs,ps,blend
         sampler=keep(create(d,23,words(0x15,3,3,3,0,1,1,0,0,0,0,0,0)))
         call(c,11,None,vs,None,0)
         call(c,9,None,ps,None,0)
@@ -154,6 +158,7 @@ class Renderer:
         call(c,35,None,blend,None,0xffffffff)
 
     def discard(self):
+        self.wall_depth=None
         if self.bitmap:
             self.bitmap.close()
             self.bitmap=None
@@ -190,12 +195,90 @@ class Renderer:
             raise RuntimeError('GPU transparency or glyph check failed')
         s.items.clear()
 
-    def present(self,rect,data,now,show=True):
+    def wall_pass(self,w,h,data,now):
+        source=data.get('wall_view')
+        if not source or not data.get('rain') or not data['intensity'] or self.wall_failed:
+            return
+        import wall_rain
+        if not self.wall_loader:
+            self.wall_loader=wall_rain.Loader()
+        key,view,at=source
+        if now-at>.35:
+            return
+        mesh=self.wall_loader.poll(key)
+        if not mesh:
+            return
+        d,c=self.device,self.ctx
+        if not self.wall_program:
+            def keep(obj):
+                self.objects.append(obj)
+                return obj
+            self.wall_program=(keep(shader(d,12,b'WallVS',b'vs_5_0','wall_rain.hlsl')),
+                               keep(shader(d,15,b'WallPS',b'ps_5_0','wall_rain.hlsl')),
+                               keep(create(d,3,words(96,2,4,0x10000,0,0),None)),
+                               keep(create(d,22,words(3,1,0,0,0,0,1,0,0,0))))
+        if not self.wall_depth:
+            depth=create(d,5,words(w,h,1,1,40,1,0,0,64,0,0),None)
+            self.target.append(depth)
+            self.wall_depth=create(d,10,depth,None)
+            self.target.append(self.wall_depth)
+        if key!=self.wall_key:
+            while self.wall_buffers:
+                release(self.wall_buffers.pop()[0])
+            self.wall_key=None
+            class Data(C.Structure):
+                _fields_=[('ptr',P),('pitch',U),('slice',U)]
+            for start in range(0,len(mesh),12288):
+                chunk=mesh[start:start+12288]
+                count=len(chunk)//12
+                chunk.extend([0.]*(12288-len(chunk)))
+                init=Data(chunk.buffer_info()[0],0,0)
+                buf=create(d,3,words(49152,1,4,0,0,0),ref(init))
+                self.wall_buffers.append((buf,count))
+            self.wall_key=key
+        vs,ps,constants,raster=self.wall_program
+        params=wall_rain.camera(view,w,h,now,data['rain_levels'],data['alpha'],data['intensity'])
+        mapped=Mapped()
+        check(call(c,14,I,constants,0,4,0,ref(mapped)))
+        try:
+            C.memmove(mapped.data,params.buffer_info()[0],96)
+        finally:
+            call(c,15,None,constants,0)
+        try:
+            call(c,33,None,1,ref(self.view),self.wall_depth)
+            call(c,53,None,self.wall_depth,1,F(1),0)
+            call(c,43,None,raster)
+            call(c,35,None,None,None,0xffffffff)
+            call(c,11,None,vs,None,0)
+            call(c,9,None,ps,None,0)
+            call(c,7,None,1,1,ref(constants))
+            call(c,16,None,1,1,ref(constants))
+            for buf,count in self.wall_buffers:
+                call(c,7,None,0,1,ref(buf))
+                call(c,21,None,3,count,0,0)
+        finally:
+            call(c,33,None,1,ref(self.view),None)
+            call(c,43,None,None)
+            call(c,35,None,self.blend,None,0xffffffff)
+            call(c,11,None,self.vs,None,0)
+            call(c,9,None,self.ps,None,0)
+            call(c,7,None,0,1,ref(self.buffer))
+        return True
+
+    def present(self,rect,data,now,show=True,layout=None,draw=None,corner=None,elapsed=0):
         w,h=self.resize(rect)
         c=self.ctx
         call(c,33,None,1,ref(self.view),None)
         call(c,50,None,self.view,(F*4)())
         m=Mapped()
+        if show:
+            try:
+                walls=self.wall_pass(w,h,data,now)
+            except Exception as error:
+                print('Wall rain disabled',error,flush=True)
+                self.wall_failed=True
+                walls=False
+            self.scene.frame(rect,corner,dict(data,rain=0) if walls else data,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
             check(call(c,14,I,self.buffer,0,4,0,ref(m)))
             try:
@@ -226,6 +309,10 @@ class Renderer:
         if self.hwnd:
             self.u.DestroyWindow(self.hwnd)
         self.discard()
+        if self.wall_loader:
+            self.wall_loader.pool.shutdown(wait=False,cancel_futures=True)
+        while self.wall_buffers:
+            release(self.wall_buffers.pop()[0])
         for obj in reversed(self.objects):
             release(obj)
         release(self.ctx)
@@ -270,8 +357,7 @@ def render(messages,layout,draw,heartbeat):
                 gpu.u.ShowWindow(gpu.hwnd,0)
                 visible=False
                 continue
-            gpu.scene.frame(rect,corner,data,now,now-received,layout,draw)
-            gpu.present(rect,data,now)
+            gpu.present(rect,data,now,True,layout,draw,corner,now-received)
             if not visible or now>=restore:
                 if not gpu.u.SetWindowPos(gpu.hwnd,P(-1),l,t,r-l,b-t,0x50):
                     raise OSError('Cannot place DX11 overlay above CS')
