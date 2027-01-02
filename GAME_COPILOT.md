@@ -198,7 +198,7 @@ Every ten seconds the DX11 console shows overlay FPS, 95th percentile input age 
 
 After the hidden hardware check, look for “HUD DX11 DirectComposition” and the surface dimensions in the console. The flip chain keeps frames on the GPU. The layered popup gets a transparent base once per resize. If composition setup or presentation fails, the renderer switches to layered DX11. Set CS_PRESENT=layered before launch to compare the previous path on the same map. Use F11 for the Tk fallback if the overlay is invisible.
 
-The display reads a single shared-memory snapshot. New updates replace unread ones while the renderer is busy. Audio uses three 10 ms buffers with completion events and no forced inter-cue delay. Each configured jump input burst plays immediately, including attempted jumps. The first 300 ms count as one burst. Demo takeoffs within 400 ms are suppressed for audio only. Landing feedback still depends on demo timing. These buffer durations exclude device latency.
+The display reads a single shared-memory snapshot. New updates replace unread ones while the renderer is busy. Audio uses four 10 ms buffers with completion events and no forced inter-cue delay. Each configured jump input burst plays immediately, including attempted jumps. The first 300 ms count as one burst. Demo takeoffs within 400 ms are suppressed for audio only. Landing feedback still depends on demo timing. These buffer durations exclude device latency.
 
 ### Checking projection alignment
 
@@ -209,3 +209,9 @@ With DX11 WALL active, teal outlines trace shared corners and ledges of the loca
 The console prints the selected BSP path. The first matching map wins. To specify the installation, set CS_MAP_ROOT to the directory containing maps. Original game textures stay visible under the projected lighting. The overlay cannot independently verify which copy the game loaded.
 
 A new demo camera sample triggers a HUD refresh. The renderer estimates motion for up to 16 ms using consecutive demo frames and skips prediction across discontinuities. Set CS_CAMERA_PREDICT=0 to display only sampled poses. Wall effects stay steady for 200 ms between camera samples and fade over the next 150 ms before STALE VIEW. Prediction still stops after 16 ms. Widescreen projection treats recorded FOV as a 4:3 reference and expands the horizontal view. CS_WALL_FOV sets an absolute horizontal angle instead. The console's p95 camera read to submit measures time from parsing to renderer submission. It excludes demo write delay and desktop composition. A low value alone cannot prove alignment.
+
+### Live turn compensation
+
+After several turns, the sampler compares horizontal raw input with recorded yaw at delays from 0 to 120 ms. When they agree, mouse movement since the estimated camera sample drives yaw and pitch between updates. This assumes normal mouse direction and equal horizontal and vertical sensitivity. Focus, map and zoom changes reset calibration. Set CS_CAMERA_PREDICT=0 to compare uncorrected demo poses.
+
+The playback thread requests Windows multimedia scheduling. “HUD audio: all playback buffers drained” indicates that the device finished all four blocks before the next block was ready. The additional buffer provides 10 ms of headroom and can add up to 10 ms of output delay.

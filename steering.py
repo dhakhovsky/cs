@@ -190,3 +190,70 @@ def paint(canvas,label,s,steer,keys,gap=0):
     if lag is not None:
         msg='TOGETHER' if not lag else ('KEY FIRST' if lag>0 else 'MOUSE FIRST')+f'  {abs(lag)} ms'
         label(320,265+gap,msg,white,11)
+
+class CameraTurns:
+    """Fit mouse degrees per count and demo lag from recent observed turns."""
+    def __init__(self):
+        self.samples=deque()
+        self.anchor=None
+        self.fits=[[0.,0.,0.] for _ in range(16)]
+        self.gain=self.lag=0.
+        self.count=0
+
+    def add(self,t,x,y):
+        if x or y:
+            self.samples.append((t,x,y))
+        while self.samples and self.samples[0][0]<t-.45:
+            self.samples.popleft()
+
+    def observe(self,source):
+        key,view,at,_,fov=source
+        old=self.anchor
+        if old and (old[0]!=key or old[4]!=fov or at-old[2]>.3):
+            self.__init__()
+            old=None
+        if old and at-old[2]<.055:
+            return
+        self.anchor=source
+        if not old:
+            return
+        yaw=(old[1][4]-view[4]+180)%360-180
+        if abs(yaw)>100:
+            return
+        best=0.
+        winner=None
+        for i,fit in enumerate(self.fits):
+            lag=i*.008
+            x=sum(dx for t,dx,_ in self.samples if old[2]-lag<t<=at-lag)
+            xx,xy,yy=fit
+            xx=.94*xx+x*x
+            xy=.94*xy+x*yaw
+            yy=.94*yy+yaw*yaw
+            fit[:]=xx,xy,yy
+            if xx and yy>4 and .001<xy/xx<.5:
+                score=xy*xy/(xx*yy)
+                if score>best:
+                    best=score
+                    winner=(xy/xx,lag)
+        if abs(yaw)>.5:
+            self.count+=1
+        if self.count>=4 and best>.65:
+            self.gain,self.lag=winner
+        elif best<.35:
+            self.gain=0.
+
+    def adjust(self,source,now):
+        if not self.gain or now-source[2]>.20:
+            return source
+        key,view,at,motion,fov=source
+        x=y=0
+        for t,dx,dy in self.samples:
+            if t>at-self.lag:
+                x+=dx
+                y+=dy
+        if max(abs(x),abs(y))*self.gain>110:
+            return source
+        pitch=max(-89,min(89,view[3]+y*self.gain))
+        angles=(pitch,view[4]-x*self.gain,view[5])
+        # Raw motion replaces angular prediction. Keep positional prediction.
+        return key,view[:3]+angles,at,motion[:3]+(0.,0.,0.) if motion else None,fov

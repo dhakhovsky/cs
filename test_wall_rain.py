@@ -226,3 +226,19 @@ class WallRain(unittest.TestCase):
                 data=wr.camera((0,)*6,w,h,1,[],1,1)
                 self.assertAlmostEqual(data[7]*w/2,h*2/3,places=4)
                 self.assertAlmostEqual(data[11],4/3,places=5)
+
+    def test_camera_learns_delayed_turns(self):
+        from steering import CameraTurns
+        turns=CameraTurns()
+        counts=[((i*37+i*i*13)%43)-21 for i in range(250)]
+        for i,x in enumerate(counts):
+            turns.add(i*.008,x,0)
+            if i%10==0:
+                yaw=(-.05*sum(counts[:max(0,i-5)]))%360
+                source=('map',(0,0,0,0,yaw,0),i*.008,(1,2,3,4,5,6),90)
+                turns.observe(source)
+        self.assertAlmostEqual(turns.gain,.05,delta=.01)
+        self.assertAlmostEqual(turns.lag,.048,delta=.009)
+        changed=turns.adjust(source,1.992)
+        self.assertEqual(changed[3],(1,2,3,0,0,0))
+        self.assertEqual(turns.adjust(source,3),source)

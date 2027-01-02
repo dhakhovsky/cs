@@ -227,6 +227,15 @@ class Audio:
         kernel.CreateEventW.restype=C.c_void_p
         buffer_ready=C.c_void_p(kernel.CreateEventW(None,0,0,None))
         buffers=[]
+        # Give only this playback thread Windows multimedia scheduling.
+        task=None
+        if hasattr(C,'windll'):
+            try:
+                av=C.WinDLL('avrt')
+                av.AvSetMmThreadCharacteristicsW.restype=C.c_void_p
+                task=C.c_void_p(av.AvSetMmThreadCharacteristicsW('Audio',C.byref(C.c_uint32())))
+            except (AttributeError,OSError):
+                task=None
         try:
             if not buffer_ready:
                 raise OSError('Could not create audio completion event')
@@ -234,11 +243,12 @@ class Audio:
             synth=Synth()
             session=Session()
             frames=RATE//100  # 10 ms per stereo block
-            for _ in range(3):
+            for _ in range(4):
                 buf=C.create_string_buffer(frames*4)
                 h=Header(C.addressof(buf),frames*4)
                 check(api.waveOutPrepareHeader(handle,C.byref(h),C.sizeof(h)))
                 buffers.append((buf,h))
+            last_warning=-10.
             while self.running:
                 for buf,h in buffers:
                     if not self.running:
@@ -279,6 +289,9 @@ class Audio:
                         pcm=synth.block(self.volume,frames)
                     else:
                         pcm=bytes(frames*4)
+                    if all(slot.flags&1 for _,slot in buffers) and time.monotonic()-last_warning>5:
+                        last_warning=time.monotonic()
+                        print('HUD audio: all playback buffers drained',flush=True)
                     buf.raw=pcm
                     if self.running:
                         check(api.waveOutWrite(handle,C.byref(h),C.sizeof(h)))
@@ -293,3 +306,5 @@ class Audio:
                 api.waveOutClose(handle)
             if buffer_ready:
                 kernel.CloseHandle(buffer_ready)
+            if task:
+                av.AvRevertMmThreadCharacteristics(task)

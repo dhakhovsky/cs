@@ -48,6 +48,7 @@ class Dashboard:
     def reset(self):
         self.effect=None
         self.wall_view=None
+        self.turns=steering.CameraTurns()
         self.issue=None
         self.rain_trail=hop_fx.RainTrail()
         self.fire=deque(maxlen=1)
@@ -88,6 +89,7 @@ class Dashboard:
                 if t>=self.next_preview:
                     self.preview_fire=t
                     self.next_preview=t+hop_fx.FIRE_GAP
+        self.turns.add(t,x,y)
         self.steering.add(t,keys,x,y)
         event=self.gesture.update(t,self.steering.key,self.steering.motion)
         if event:
@@ -464,6 +466,7 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
             panel.wall_view=((str(folder),parser.map_name),parser.camera,
                              getattr(parser,'camera_at',now),getattr(parser,'motion',None),
                              getattr(parser,'fov',90.))
+            panel.turns.observe(panel.wall_view)
         elif report:
             panel.wall_view=None
         if audio and report:
@@ -503,6 +506,8 @@ def live_view(panel,tracker,now,gpu,**settings):
     else:
         levels=()
     wall_view=panel.wall_view if gpu and enabled and not panel.wall_disabled and now-panel.updated<.35 else None
+    if wall_view and len(wall_view)==5 and os.getenv('CS_CAMERA_PREDICT','1')!='0':
+        wall_view=panel.turns.adjust(wall_view,now)
     return dict(panel.view(now),wall_view=wall_view,renderer='DX11' if gpu else 'TK',
                 rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 
@@ -671,6 +676,7 @@ def run():
                 panel.next_preview=0
                 panel.keys=()
                 panel.mouse.clear()
+                panel.turns=steering.CameraTurns()
                 panel.steering=steering.Steering()
                 panel.gesture=harmony.Gesture()
                 panel.halo=None
@@ -680,6 +686,8 @@ def run():
             x,y,w=win.poll(active)
             if active:
                 event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w,audio,volume)
+                if gpu and (x or y) and panel.turns.gain:
+                    refresh=0
                 if event and not panel.issue:
                     audio.gesture(event,volume)
                 previous=demo.parser

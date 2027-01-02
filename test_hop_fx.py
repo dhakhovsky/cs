@@ -316,8 +316,8 @@ class Playback(unittest.TestCase):
             audio.running=False
             return 0
         kernel.WaitForSingleObject.side_effect=wait
-        with patch.object(C,'WinDLL',create=True,side_effect=[api,kernel]), \
+        with patch.object(C,'WinDLL',create=True,side_effect=[api,kernel,Mock(AvSetMmThreadCharacteristicsW=Mock(return_value=0))]), \
              patch('score.warm'),patch('harmony.warm_notes'):
             audio.stream()
-        self.assertEqual(api.waveOutWrite.call_count,3)
+        self.assertEqual(api.waveOutWrite.call_count,4)
         self.assertEqual(kernel.CloseHandle.call_args.args[0].value,12345)
