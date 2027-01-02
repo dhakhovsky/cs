@@ -34,6 +34,7 @@ def position(rect,w,h,corner):
 class Dashboard:
     def __init__(self):
         self.jump=os.getenv("CS_JUMP","up")
+        self.wall_disabled=os.getenv("CS_WALL_RAIN","1")=="0"
         self.jump_at=None
         self.input_at=-100
         self.input_chain=0
@@ -453,7 +454,7 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
         if tracker and tracker.events:
             panel.effect=(now,tracker.events[-1])
             tracker.events.clear()
-        return .033 if panel.wall_view and panel.rain_trail.last else .10
+        return .033 if panel.wall_view and not panel.wall_disabled else .10
     except Exception as error:
         print('HUD demo error:',repr(error),flush=True)
         panel.reset()
@@ -464,8 +465,14 @@ def live_view(panel,tracker,now,gpu,**settings):
     rain=tracker.runs.rain(now)
     if now-panel.updated>=2:
         rain=panel.input_chain if now-panel.input_at<.95 else 0
-    levels=panel.rain_trail.update(rain if settings.get('intensity',1) else 0,now)
-    wall_view=panel.wall_view if gpu and levels and now-panel.updated<.35 else None
+    enabled=settings.get('intensity',1)>0
+    levels=panel.rain_trail.update(rain if enabled else 0,now)
+    # Keep an outer pair even when a wall is unavailable or out of view.
+    if enabled:
+        levels=(max(.8,levels[0] if levels else 0),)+levels[1:]
+    else:
+        levels=()
+    wall_view=panel.wall_view if gpu and enabled and not panel.wall_disabled and now-panel.updated<.35 else None
     return dict(panel.view(now),wall_view=wall_view,renderer='DX11' if gpu else 'TK',
                 rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 

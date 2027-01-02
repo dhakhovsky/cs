@@ -56,7 +56,7 @@ class Graphics(unittest.TestCase):
         p=Dashboard()
         a=Landings()
         data=live_view(p,a,1,True,summary=None,zoom=1,alpha=.6,intensity=1)
-        self.assertEqual(data['rain'],0)
+        self.assertEqual(data['rain'],3)
         self.assertEqual(data['renderer'],'DX11')
         scene=Scene([52]*len(GLYPHS))
         for legacy in (False,True):

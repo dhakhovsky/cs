@@ -21,6 +21,7 @@ class Scene:
         self.x=self.y=0
         self.angle=None
         self.last=None
+        self.rain_key=None
 
     def sprite(self,x,y,w,h,color,alpha,kind,angle=0,z=0,v=0):
         self.items.append([x+self.x,y+self.y,w,h,*rgb(color),alpha*self.alpha,kind,angle,z,v])
@@ -104,8 +105,17 @@ class Scene:
         if s<.4:
             return
         if data.get('rain'):
-            for self.depth,weight in ((.81,.43),(1.,1.)):
-                hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,data['intensity']*weight,layer=int(self.depth<1),levels=data.get('rain_levels',()))
+            # Reuse the background independently of the high-rate steering pass.
+            key=(w,h,s,data['rain'],data['intensity'],self.alpha,int(now*30))
+            if key!=self.rain_key:
+                for self.depth,weight in ((.81,.43),(1.,1.)):
+                    hop_fx.rain(self,w,h,s*self.depth,data['rain'],now*self.depth,
+                                data['intensity']*weight,layer=int(self.depth<1),
+                                levels=data.get('rain_levels',()))
+                self.rain_key=key
+                self.rain_items=self.items.copy()
+            else:
+                self.items.extend(self.rain_items)
         self.x,self.y=x-l,y-t
         cx,cy=(400 if corner=='center' else 320)*s,steering.DIAL_Y*s
         steer=data['steer'].copy()

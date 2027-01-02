@@ -122,6 +122,8 @@ class Renderer:
         self.wall_failed=os.getenv('CS_WALL_RAIN','1')=='0'
         self.wall_key=self.wall_depth=self.wall_loader=self.wall_program=None
         self.wall_buffers=[]
+        self.wall_cache=None
+        self.wall_stamp=None
 
     def start(self):
         u=self.u=C.WinDLL('user32')
@@ -158,6 +160,8 @@ class Renderer:
         call(c,35,None,blend,None,0xffffffff)
 
     def discard(self):
+        self.wall_cache=None
+        self.wall_stamp=None
         self.wall_depth=None
         if self.bitmap:
             self.bitmap.close()
@@ -197,7 +201,7 @@ class Renderer:
 
     def wall_pass(self,w,h,data,now):
         source=data.get('wall_view')
-        if not source or not data.get('rain') or not data['intensity'] or self.wall_failed:
+        if not source or not data['intensity'] or self.wall_failed:
             return
         import wall_rain
         if not self.wall_loader:
@@ -209,6 +213,12 @@ class Renderer:
         if not mesh:
             return
         d,c=self.device,self.ctx
+        stamp=(key,view,data['alpha'],data['intensity'],w,h)
+        if self.wall_stamp==stamp and now-self.wall_time<1/30:
+            call(c,33,None,0,None,None)
+            call(c,47,None,self.color,self.wall_cache)
+            call(c,33,None,1,ref(self.view),None)
+            return True
         if not self.wall_program:
             def keep(obj):
                 self.objects.append(obj)
@@ -217,6 +227,9 @@ class Renderer:
                                keep(shader(d,15,b'WallPS',b'ps_5_0','wall_rain.hlsl')),
                                keep(create(d,3,words(96,2,4,0x10000,0,0),None)),
                                keep(create(d,22,words(3,1,0,0,0,0,1,0,0,0))))
+        if not self.wall_cache:
+            self.wall_cache=create(d,5,words(w,h,1,1,87,1,0,0,0,0,0),None)
+            self.target.append(self.wall_cache)
         if not self.wall_depth:
             depth=create(d,5,words(w,h,1,1,40,1,0,0,64,0,0),None)
             self.target.append(depth)
@@ -263,6 +276,10 @@ class Renderer:
             call(c,11,None,self.vs,None,0)
             call(c,9,None,self.ps,None,0)
             call(c,7,None,0,1,ref(self.buffer))
+        call(c,33,None,0,None,None)
+        call(c,47,None,self.wall_cache,self.color)
+        call(c,33,None,1,ref(self.view),None)
+        self.wall_stamp,self.wall_time=stamp,now
         return True
 
     def present(self,rect,data,now,show=True,layout=None,draw=None,corner=None,elapsed=0):
@@ -278,7 +295,7 @@ class Renderer:
                 print('Wall rain disabled',error,flush=True)
                 self.wall_failed=True
                 walls=False
-            self.scene.frame(rect,corner,dict(data,rain=0) if walls else data,now,elapsed,layout,draw)
+            self.scene.frame(rect,corner,dict(data,rain=3,rain_levels=(.8,),renderer='DX11 WALL') if walls else data,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
             check(call(c,14,I,self.buffer,0,4,0,ref(m)))
             try:

@@ -26,10 +26,11 @@ float hash1(float x) { return frac(sin(x*19.73)*3758.56); }
 float4 WallPS(WallVertex i):SV_TARGET {
     float x=i.pos.x*bands1.w;
     float edge=min(x,1-x);
-    if(i.drawRain<.5 || edge>=.39) return 0;
+    if(i.drawRain<.5) return 0;
     int band=clamp(int(floor((edge+.03)/.06)),0,6);
     float fade=band<4 ? bands0[band%4] : bands1[band%4];
-    if(fade<=0) return 0;
+    // Always animate visible walls, tapering around the reticle.
+    fade=(.65+.35*fade)*(1-.82*smoothstep(.36,.495,edge));
     float col=floor(i.wall.x/7);
     float speed=3+hash1(col)*5;
     float2 cell=float2(i.wall.x/7,i.wall.y/9+hash1(col+23)*31-eye.w*speed);
@@ -39,6 +40,6 @@ float4 WallPS(WallVertex i):SV_TARGET {
     float glyph=symbol<10 ? 16+symbol : 33+symbol-10;
     float2 uv=(float2(fmod(glyph,16.),floor(glyph/16.))+frac(cell))/16.;
     float ink=letters.SampleLevel(linearClamp,uv,0).r;
-    float alpha=ink*.36*upAxis.w*fade*(1-tail/11)*smoothstep(.00065,.002,i.pos.w);
+    float alpha=ink*.59*upAxis.w*fade*(1-tail/13)*smoothstep(.00035,.0012,i.pos.w);
     return float4(lerp(float3(.55,1,.78),float3(.04,.65,.38),saturate(tail/4))*alpha,alpha);
 }

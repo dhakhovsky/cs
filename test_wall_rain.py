@@ -72,7 +72,11 @@ class WallRain(unittest.TestCase):
         tracker=Landings()
         panel.wall_view=(('cstrike','flat'),(0,)*6,1)
         panel.report(1,dict(last_speed=251,peak_speed=260,hops=[]))
-        panel.rain_trail.update(4,1)
+        panel.wall_disabled=False
+        self.assertEqual(live_view(panel,tracker,1.1,True)["rain"],3)
+        muted=live_view(panel,tracker,1.1,True,intensity=0)
+        self.assertEqual(muted["rain"],0)
+        self.assertIsNone(muted["wall_view"])
         self.assertIsNotNone(live_view(panel,tracker,1.1,True)['wall_view'])
         self.assertIsNone(live_view(panel,tracker,1.1,False)['wall_view'])
         self.assertIsNone(live_view(panel,tracker,1.4,True)['wall_view'])
@@ -97,3 +101,23 @@ class WallRain(unittest.TestCase):
             self.assertFalse(gpu.wall_pass(640,480,data,1.5))
         finally:
             gpu.close()
+
+    def test_reuse_only_when_camera_unchanged(self):
+        from dx11 import Renderer
+        from types import SimpleNamespace
+        gpu=Renderer()
+        gpu.wall_failed=False
+        gpu.wall_loader=SimpleNamespace(poll=lambda key:[1])
+        key=('cstrike','flat')
+        view=(0,32,32,0,0,0)
+        gpu.wall_stamp=(key,view,.6,1,640,480)
+        gpu.wall_time=1
+        gpu.view=gpu.color=gpu.wall_cache=gpu.ctx
+        data=dict(wall_view=(key,view,1),alpha=.6,intensity=1)
+        with patch('dx11.call') as call:
+            self.assertTrue(gpu.wall_pass(640,480,data,1.01))
+            self.assertEqual([c.args[1] for c in call.call_args_list],[33,47,33])
+            data['wall_view']=(key,(0,32,32,0,90,0),1)
+            with patch('dx11.shader',side_effect=RuntimeError('redraw')):
+                with self.assertRaisesRegex(RuntimeError,'redraw'):
+                    gpu.wall_pass(640,480,data,1.02)
