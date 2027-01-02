@@ -174,27 +174,26 @@ def rain(canvas,width,height,s,streak,now,intensity,layer=0,levels=()):
             '#1aa578','#168765','#13795c','#13634e','#10503f')
     rng=random.Random(472+layer)
     font=('Consolas',-max(6,round(13*s)),'bold')
-    margin=max(5,9*s)
-    band=(width*.32-margin)/7
-    if band<=0:
-        return
+    # Anchor the first column to the viewport, independent of the HUD scale.
+    margin=min(width*.02,max(4,-font[1]*.42))
     lanes=max(1,round(5*intensity))
     spacing=12*s
     for level in range(min(7,streak-2)):
+        outer=margin if level==0 else width*(.03+.06*(level-1))
+        inner=width*(.03+.06*level)
         alpha=levels[level] if levels else 1.
         gpu=hasattr(type(canvas),'rain_glyph')
         for lane in range(lanes):
             for side in (-1,1):
-                inset=margin+band*(level+(lane+rng.uniform(.05,.8))/lanes)
+                fraction=(lane+rng.uniform(.15,.85))/lanes
+                inset=margin if level==lane==0 else outer+(inner-outer)*fraction
                 x=inset if side<0 else width-inset
                 speed=rng.uniform(83,161)*s
-                period=height+len(colors)*spacing
+                period=height
                 head=(now*speed+rng.random()*period)%period
                 seed=rng.randrange(len(glyphs))
                 for k,color in enumerate(colors):
-                    y=head-k*spacing
-                    if y<0 or y>height:
-                        continue
+                    y=(head-k*spacing)%period
                     # Tk has no per-glyph opacity. Retire glyphs in stable order.
                     if not gpu and alpha<((seed*31+lane*17+k*47+side*11)%101+.5)/101:
                         continue

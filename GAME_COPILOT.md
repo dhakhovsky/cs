@@ -146,7 +146,7 @@ The centered HUD reserves an unmarked circle around the crosshair. At 1080p and 
 
 On a positive net hop, one large silver firework launches near a screen edge (80% left or right, 20% top or bottom). Sparks can travel across the crosshair. The burst dissolves over up to nine seconds. Bigger gains increase trail length and particle count up to +60 UPS. Tiny silver stars twinkle independently at the moving trail tips and fade with the burst. The GPU blends individual particles at up to 6.5% opacity. The fallback uses a separate 6.5% opacity layer. Bursts are spaced at least ten seconds apart and never overlap. F3 scales or disables them. A flat or losing landing lets the active burst finish.
 
-Three consecutive net gains start tightly spaced ten-character streams falling along both screen edges. Each gain adds a band farther inward through nine gains, keeping the middle 36% of the screen clear. A flat or losing hop resets the streak immediately. Existing symbols continue falling and fade over nine seconds. A new streak restores only the bands earned again. F3 controls the density.
+Three consecutive net gains start tightly spaced ten-character streams falling along both screen edges. The first streams hug the outer 3% on each side. Each further gain fills another 6% inward through nine gains, leaving the central 22% clear. Existing columns keep falling in place. A flat or losing hop resets the streak immediately. Existing symbols continue falling and fade over nine seconds. A new streak restores only the bands earned again. F3 controls the density.
 
 ### Clean gains
 

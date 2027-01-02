@@ -209,11 +209,15 @@ class StreakRain(unittest.TestCase):
                 self.assertLess(left,.06*w)
                 self.assertGreater(right,.94*w)
                 inset=max(min(x,w-x) for x,y in points)
-                self.assertLess(inset,.32*w)
+                self.assertLess(inset,.39*w)
+                for side in (-1,1):
+                    offsets=[min(x,w-x)/w for x,y in points if (x-w/2)*side>0]
+                    self.assertLess(min(offsets),.012)
+                    self.assertAlmostEqual(max(offsets),.03+.06*(streak-3),delta=.012)
                 if previous:
                     self.assertGreater(inset,max(min(x,w-x) for x,y in previous))
                 else:
-                    self.assertLess(inset,.07*w)
+                    self.assertLess(inset,.03*w)
                 previous=points
 
     def test_net_streak(self):
