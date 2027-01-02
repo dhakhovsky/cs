@@ -215,3 +215,9 @@ A new demo camera sample triggers a HUD refresh. The renderer estimates motion f
 After several turns, the sampler compares horizontal raw input with recorded yaw at delays from 0 to 120 ms. When they agree, mouse movement since the estimated camera sample drives yaw and pitch between updates. This assumes normal mouse direction and equal horizontal and vertical sensitivity. Focus, map and zoom changes reset calibration. Set CS_CAMERA_PREDICT=0 to compare uncorrected demo poses.
 
 The playback thread requests Windows multimedia scheduling. “HUD audio: all playback buffers drained” indicates that the device finished all four blocks before the next block was ready. The additional buffer provides 10 ms of headroom and can add up to 10 ms of output delay.
+
+### Calibrating the projected map
+
+Start a fresh POV demo with DX11 wall effects enabled. Stand still during CALIBRATION 1/2. At least three distinct samples must agree within half a map unit for 200 ms on both the demo and local clocks. Short gaps between file writes do not count as new samples. The projected map appears once position is stable. During CALIBRATION 2/2, turn left and right a few times to fit mouse sensitivity and delay. WALL LOCKED means the calibration completed. It cannot confirm pixel alignment with the game. A map change, loss of focus or large teleport can require another stop.
+
+Between samples the overlay replays up to 80 ms of recent directional input against the local BSP world collision hulls. The predictor uses recorded velocity, gravity, acceleration and friction. New camera samples always replace the estimate. This does not simulate server plugins, moving platforms, exact step climbing, jumps before takeoff confirmation or other players. CS_CAMERA_PREDICT=0 disables motion prediction. Audio and the underlying recorded practice metrics are independent of this display estimate.

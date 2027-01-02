@@ -48,7 +48,7 @@ def static_faces(entities,models,total):
             yield face,origin
 
 
-def mesh(path,glow=False):
+def mesh(path,glow=False,with_hull=False):
     with path.open('rb') as f:
         data=f.read(64*1024*1024+1)
     if len(data)>64*1024*1024 or len(data)<124 or unpack_from('<i',data)[0]!=30:
@@ -109,6 +109,10 @@ def mesh(path,glow=False):
         if abs(sum(x*y for x,y in zip(a,b)))<.995:
             batch[i]=int(batch[i])|mask
             batch[j]=int(batch[j])|other
+    if with_hull:
+        from camera_sync import Hull
+        nodes=lump(9)
+        return batch,Hull(planes,nodes,models) if nodes else None
     return batch
 
 def camera_visibility(age):
@@ -147,6 +151,7 @@ def camera(view,w,h,now,levels,alpha,intensity,recorded_fov=90.):
 
 class Loader:
     def __init__(self):
+        self.hull=None
         self.pool=ThreadPoolExecutor(1)
         self.key=None
         self.future=None
@@ -154,6 +159,7 @@ class Loader:
 
     def poll(self,key):
         if key!=self.key:
+            self.hull=None
             self.key=key
             self.result=None
             if self.future:
@@ -162,11 +168,11 @@ class Loader:
                 path=map_path(*key)
                 if path:
                     print('HUD map geometry',path,flush=True)
-                return mesh(path,glow=os.getenv('CS_WALL_EDGES','1')!='0') if path else None
+                return mesh(path,glow=os.getenv('CS_WALL_EDGES','1')!='0',with_hull=True) if path else (None,None)
             self.future=self.pool.submit(load)
         if self.future and self.future.done():
             try:
-                self.result=self.future.result()
+                self.result,self.hull=self.future.result()
             except Exception as error:
                 print('Wall rain unavailable',error,flush=True)
             self.future=None

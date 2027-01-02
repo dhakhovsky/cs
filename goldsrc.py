@@ -78,6 +78,7 @@ class Demo:
         self.camera=None
         self.camera_at=self.camera_t=None
         self.motion=None
+        self.movement=None
         self.fov=90.
         self.map_name=None
         self.viewport=None
@@ -138,6 +139,13 @@ class Demo:
                     delta[3:]=[(v+180)%360-180 for v in delta[3:]]
                     if max(map(abs,delta[:3]))<=900*dt and max(map(abs,delta[3:]))<=720*dt:
                         self.motion=tuple(v/dt for v in delta)
+                self.movement=None
+                if self.motion and state:
+                    values=unpack_from('<8f',data,288)
+                    params=(values[0],values[1],values[4],values[7])
+                    limits=(5000,2000,100,100)
+                    if all(0<=x<=limit for x,limit in zip(params,limits)):
+                        self.movement=(state,*params)
                 yield state
             elif kind==4:
                 fov=unpack_from('<f',data,28)[0]

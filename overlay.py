@@ -11,6 +11,7 @@ import hop_fx
 import hud_tasks
 import evolving
 import steering
+from camera_sync import PositionLock
 import lettering
 import harmony
 import time
@@ -49,6 +50,9 @@ class Dashboard:
         self.effect=None
         self.wall_view=None
         self.turns=steering.CameraTurns()
+        self.movement=None
+        self.commands=deque(maxlen=64)
+        self.lock=PositionLock()
         self.issue=None
         self.rain_trail=hop_fx.RainTrail()
         self.fire=deque(maxlen=1)
@@ -89,6 +93,7 @@ class Dashboard:
                 if t>=self.next_preview:
                     self.preview_fire=t
                     self.next_preview=t+hop_fx.FIRE_GAP
+        self.commands.append((t,int('W' in keys)-int('S' in keys),int('D' in keys)-int('A' in keys),x))
         self.turns.add(t,x,y)
         self.steering.add(t,keys,x,y)
         event=self.gesture.update(t,self.steering.key,self.steering.motion)
@@ -466,9 +471,17 @@ def refresh_demo(panel,demo,folder,now,tracker=None,audio=None,volume=0):
             panel.wall_view=((str(folder),parser.map_name),parser.camera,
                              getattr(parser,'camera_at',now),getattr(parser,'motion',None),
                              getattr(parser,'fov',90.))
+            panel.movement=getattr(parser,"movement",None)
+            was_locked=panel.lock.locked
+            panel.lock.update(panel.wall_view[0],panel.wall_view[2],
+                              getattr(parser,'camera_t',now),parser.camera)
+            if was_locked and not panel.lock.locked:
+                panel.turns=steering.CameraTurns()
+                panel.commands.clear()
             panel.turns.observe(panel.wall_view)
         elif report:
             panel.wall_view=None
+            panel.lock=PositionLock()
         if audio and report:
             for _ in report.get('possible_penalties',[]):
                 audio.cut(volume)
@@ -506,9 +519,20 @@ def live_view(panel,tracker,now,gpu,**settings):
     else:
         levels=()
     wall_view=panel.wall_view if gpu and enabled and not panel.wall_disabled and now-panel.updated<.35 else None
+    prediction=None
     if wall_view and len(wall_view)==5 and os.getenv('CS_CAMERA_PREDICT','1')!='0':
         wall_view=panel.turns.adjust(wall_view,now)
-    return dict(panel.view(now),wall_view=wall_view,renderer='DX11' if gpu else 'TK',
+        if panel.movement:
+            history=[]
+            remaining=0.
+            for t,f,s,x in reversed(panel.commands):
+                if now-t>.12:
+                    break
+                history.append((t,f,s,remaining))
+                remaining+=x*panel.turns.gain
+            prediction=(panel.movement,history[::-1],panel.turns.lag if panel.turns.gain else 0.)
+    return dict(panel.view(now),lock_progress=panel.lock.progress(),
+                turn_calibrated=bool(panel.turns.gain),position_locked=panel.lock.locked,prediction=prediction,wall_view=wall_view,renderer='DX11' if gpu else 'TK',
                 rain=len(levels)+2 if levels else 0,rain_levels=levels,**settings)
 
 class LatestFrame:
@@ -676,6 +700,9 @@ def run():
                 panel.next_preview=0
                 panel.keys=()
                 panel.mouse.clear()
+                panel.commands.clear()
+                panel.lock=PositionLock()
+                panel.movement=None
                 panel.turns=steering.CameraTurns()
                 panel.steering=steering.Steering()
                 panel.gesture=harmony.Gesture()
@@ -726,6 +753,7 @@ def run():
                         if active:
                             row.update(view,corner=corner)
                             row.pop('wall_view',None)
+                            row.pop('prediction',None)
                             row['steer']={k:v for k,v in view['steer'].items() if k!='history'}
                             if view['source']=='DEMO + INPUT':
                                 r=panel.latest

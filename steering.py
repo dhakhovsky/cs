@@ -196,6 +196,7 @@ class CameraTurns:
     def __init__(self):
         self.samples=deque()
         self.anchor=None
+        self.directions=set()
         self.fits=[[0.,0.,0.] for _ in range(16)]
         self.gain=self.lag=0.
         self.count=0
@@ -237,7 +238,9 @@ class CameraTurns:
                     winner=(xy/xx,lag)
         if abs(yaw)>.5:
             self.count+=1
-        if self.count>=4 and best>.65:
+        if abs(yaw)>.25:
+            self.directions.add(yaw>0)
+        if self.count>=4 and len(self.directions)==2 and best>.65:
             self.gain,self.lag=winner
         elif best<.35:
             self.gain=0.

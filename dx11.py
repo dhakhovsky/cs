@@ -300,6 +300,15 @@ class Renderer:
             self.wall_status='LOADING' if self.wall_loader.future else 'NO MAP'
             return
         d,c=self.device,self.ctx
+        if not data.get('position_locked',True):
+            self.wall_status='STAND STILL'
+            return
+        packet=data.get('prediction')
+        hull=getattr(self.wall_loader,'hull',None)
+        if packet and hull:
+            from camera_sync import predict
+            movement,history,lag=packet
+            view=predict(source[1][:3]+view[3:],movement,history,at,now,lag,hull)
         stamp=(key,view,data['alpha'],data['intensity'],w,h,fov)
         if self.wall_stamp==stamp and now-self.wall_time<1/60:
             call(c,33,None,0,None,None)
@@ -385,12 +394,17 @@ class Renderer:
                 self.wall_failed=True
                 self.wall_status="ERROR"
                 walls=False
-            status='WALL' if walls else self.wall_status
+            calibrate=walls and not data.get('turn_calibrated') and os.getenv('CS_CAMERA_PREDICT','1')!='0'
+            status=('WALL' if calibrate else 'WALL LOCKED') if walls else self.wall_status
             if status!=getattr(self,'last_status',None):
                 print('HUD DX11 rain',status,flush=True)
                 self.last_status=status
             display=dict(data,renderer='DX11 '+status)
-            if walls or status=='STALE VIEW':
+            if status=='STAND STILL':
+                display['opacity_hint']=f"CALIBRATION 1/2   Stand still   {data.get('lock_progress',0)}%"
+            elif calibrate:
+                display['opacity_hint']='CALIBRATION 2/2   Turn left and right'
+            if walls or status in ('STALE VIEW','STAND STILL'):
                 display.update(rain=0,rain_levels=())
             self.scene.frame(rect,corner,display,now,elapsed,layout,draw)
         for buf,count in self.scene.batches(w,h,data['fire'],now,data['intensity']):
