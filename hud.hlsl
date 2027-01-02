@@ -51,6 +51,17 @@ float4 PSMain(Vertex i) : SV_TARGET {
     } else if(kind==1) {
         float r=length(q);
         a=exp2(-5*r*r)*(1-smoothstep(.72,1.,r));
+    } else if(kind==8) {
+        float k=i.param.z;
+        float2 cell=float2(fmod(k,16.),floor(k/16.));
+        float2 stepUV=.23/i.size;
+        float coverage=0;
+        [unroll] for(int j=0;j<4;j++) {
+            float2 offset=float2(j%2,j/2)*2-1;
+            float2 tc=clamp(i.uv+offset*stepUV,.01,.99);
+            coverage+=atlas.SampleLevel(linearClamp,(cell+tc)/16.,0).r;
+        }
+        a=.0625*coverage+.035*exp2(-3*dot(q,q));
     } else if(kind==2) {
         float k=i.param.z;
         float2 uv=(float2(fmod(k,16.),floor(k/16.))+i.uv)/16.;

@@ -182,7 +182,7 @@ def rain(canvas,width,height,s,streak,now,intensity,layer=0,levels=()):
     spacing=12*s
     for level in range(min(7,streak-2)):
         alpha=levels[level] if levels else 1.
-        gpu=hasattr(type(canvas),'disc')
+        gpu=hasattr(type(canvas),'rain_glyph')
         for lane in range(lanes):
             for side in (-1,1):
                 inset=margin+band*(level+(lane+rng.uniform(.05,.8))/lanes)
@@ -199,6 +199,8 @@ def rain(canvas,width,height,s,streak,now,intensity,layer=0,levels=()):
                     if not gpu and alpha<((seed*31+lane*17+k*47+side*11)%101+.5)/101:
                         continue
                     glyph=glyphs[(seed+k*7+int(now*5))%len(glyphs)]
+                    if gpu:
+                        canvas.rain_glyph(x,y,glyph,color,-font[1],alpha)
+                        continue
                     canvas.create_text(x,y,text=glyph,font=font,fill=color,
-                                       stipple='gray25' if k<3 and alpha>.55 else 'gray12',tags='rain',
-                                       **({'rain_alpha':alpha} if gpu else {}))
+                                       stipple='gray25' if k<3 and alpha>.55 else 'gray12',tags='rain')

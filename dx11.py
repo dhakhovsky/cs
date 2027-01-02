@@ -261,7 +261,7 @@ def render(messages,layout,draw,heartbeat):
             if not message or now-received>.5:
                 if visible:
                     gpu.u.ShowWindow(gpu.hwnd,0)
-                    gpu.scene.trail.clear()
+                    gpu.scene.angle=None
                 visible=False
                 continue
             rect,corner,data=message

@@ -1,4 +1,6 @@
 import unittest
+import math
+from steering import pointer_tip
 from steering import Steering,paint,project,LIFT
 from unittest.mock import Mock
 
@@ -41,13 +43,13 @@ class LiveMovement(unittest.TestCase):
         from overlay import Dashboard
         panel=Dashboard()
         panel.inputs(0,['D'],10,0,0)
-        for speed,length in [(0,26),(200,74),(250,86),(300,98),(350,110),(500,110),(100,50)]:
+        for speed,length in [(100,39),(200,78),(250,97.5),(300,117),(350,136.5),(500,195)]:
             panel.report(0,dict(last_speed=speed,peak_speed=speed,hops=[]))
             steer=panel.view(0)['steer']
             self.assertAlmostEqual(steer['needle'],length)
             canvas=Mock()
             paint(canvas,Mock(),1,steer,['D'])
-            self.assertIn(project(0,length,LIFT),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
+            self.assertIn(pointer_tip(0,length),[c.args[-2:] for c in canvas.create_polygon.call_args_list])
         self.assertEqual(panel.view(3)['steer']['needle'],26)
 
     def test_idle_hides_only_the_readout(self):
@@ -60,7 +62,7 @@ class LiveMovement(unittest.TestCase):
         self.assertLess(project(0,0,LIFT)[1],DIAL_Y)
         self.assertGreater(project(-90,39)[1]-DIAL_Y,DIAL_Y-project(90,39)[1])
         for angle in range(-180,180,5):
-            x,y=project(angle,110,LIFT)
+            x,y=pointer_tip(angle,110)
             self.assertTrue(200<x<440 and 0<y<130)
             canvas=Mock()
             paint(canvas,Mock(),1,dict(Steering().view(0),angle=angle,needle=110),[])
@@ -108,7 +110,15 @@ class LiveMovement(unittest.TestCase):
             panel.inputs(t,['D'],dx,0,0)
             self.assertAlmostEqual(panel.view(t)['steer']['needle'],reach)
         panel.report(.2,dict(last_speed=0,peak_speed=0,hops=[]))
-        self.assertEqual(panel.view(.2)['steer']['needle'],26)
+        self.assertEqual(panel.view(.2)['steer']['needle'],0)
         for angle in range(360):
-            x,y=project(angle,needle_length(300),LIFT)
+            x,y=pointer_tip(angle,needle_length(300))
             self.assertGreater(((x-320)/39)**2+((y-DIAL_Y)/(39*.39))**2,1)
+
+    def test_speed_doubles_reach_in_every_direction(self):
+        from steering import needle_length
+        for angle in range(360):
+            origin=pointer_tip(angle,0)
+            short=math.dist(origin,pointer_tip(angle,needle_length(200)))
+            long=math.dist(origin,pointer_tip(angle,needle_length(400)))
+            self.assertAlmostEqual(long,2*short)

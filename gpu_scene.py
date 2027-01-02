@@ -82,15 +82,16 @@ class Scene:
                 self.sprite(x+dx/2,y,CELL*scale,CELL*scale,fill,opacity,2,z=c)
             x+=dx
 
+    def rain_glyph(self,x,y,glyph,color,size,opacity):
+        # One atlas sprite includes both the glyph and its halo.
+        edge=CELL*size/EM
+        self.items.append([x,y,edge,edge,*rgb(color),self.alpha*self.depth*opacity,
+                           8,0,GLYPHS.find(glyph),0])
+
     def create_text(self,x,y,text,fill,font,**kw):
         if fill=='#030609':
             return  # One shader pass composites the glyph and its soft shadow.
-        if kw.get('tags')=='rain':
-            depth=self.depth*kw.get('rain_alpha',1.)
-            self.sprite(x,y,22*self.depth,28*self.depth,fill,.035*depth,1)
-            self.text(x,y,text,fill,abs(font[1]),opacity=.25*depth)
-        else:
-            self.text(x,y,text,fill,abs(font[1]))
+        self.text(x,y,text,fill,abs(font[1]))
 
     def frame(self,rect,corner,data,now,elapsed,layout,draw):
         l,t,r,b=rect
@@ -116,7 +117,7 @@ class Scene:
         if angle is not None:
             if self.angle is None or abs((angle-self.angle+180)%360-180)>85:
                 self.angle=angle
-            self.angle+=((angle-self.angle+180)%360-180)*(1-math.exp(-dt*85))
+            self.angle+=((angle-self.angle+180)%360-180)*(1-math.exp(-dt*150))
             steer['angle']=self.angle
         age=data.get('jump_age')
         if age is not None and age+elapsed<.32:
@@ -137,7 +138,7 @@ class Scene:
                 reach=math.hypot(w,h)*(.59+.30*hop_fx.strength(net))*intensity
                 sprite=[*hop_fx.burst_origin(w,h,int(at*1000)),reach,max(.6,h/1080),1,1,1,.065,4,0,0,0]
                 for i in (0,768):
-                    yield array('f',[w,h,u,int(at*1000)%4096+i]+sprite*768),768
+                    yield array('f',[w,h,u,int(at*1000)%4096+i])+array('f',sprite)*768,768
         for i in range(0,len(self.items),1024):
             part=self.items[i:i+1024]
             buf=array('f',[w,h,0,0])

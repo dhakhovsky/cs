@@ -516,7 +516,7 @@ def run():
     intensity=hop_fx.setting('CS_FX_VISUAL',1.)
     fx_hint=hint_until=0
     held=set()
-    refresh=read=0
+    refresh=read=next_log=0
     print('Overlay ready | F2 sound | F3 effects | F6 hide/show | F10 move | PgUp/PgDn opacity | Home/End size | F9 exit | Focus CS',flush=True)
     try:
         while True:
@@ -580,7 +580,7 @@ def run():
                 panel.halo=None
                 panel.updated=-100
                 demo.pause()
-                refresh=read=0
+                refresh=read=next_log=0
             x,y,w=win.poll(active)
             if active:
                 event=panel.inputs(now,tuple(k for k in KEYS if win.down(KEYS[k])),x,y,w,audio,volume)
@@ -597,7 +597,8 @@ def run():
                         last_recap=tracker.summary(now) or last_recap
                     view=live_view(panel,tracker,now,gpu,summary=last_recap,volume=volume,intensity=intensity,alpha=alpha,zoom=zoom,opacity_hint=hint) if active else None
                     messages.put_nowait((bounds(win),corner,view) if active else False)
-                    if stream:
+                    if stream and now>=next_log:
+                        next_log=now+.02
                         row=dict(at=now,visible=active)
                         if active:
                             row.update(view,corner=corner)
@@ -610,8 +611,8 @@ def run():
                         print('HUD:'+json.dumps(row,separators=(',',':')),flush=True)
                 except queue.Full:
                     pass
-                refresh=now+(.02 if active else .15)
-            time.sleep(.008 if active else .035)
+                refresh=now+((.008 if gpu else .02) if active else .15)
+            time.sleep((.004 if gpu else .008) if active else .035)
     finally:
         audio.close()
         stop_display(messages,child)

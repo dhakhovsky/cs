@@ -118,8 +118,15 @@ def paint_disc(canvas,s,steer):
 
 def needle_length(speed,motion=0):
     # In input mode only, use displacement over the last 40 ms, never estimated UPS.
-    growth=.24*speed if speed is not None else 2.8*motion
-    return 26+min(84,max(0,growth))
+    if speed is None:
+        return 26+min(84,max(0,2.8*motion))
+    return .39*max(0,speed)
+
+def pointer_tip(angle,length):
+    # Fixed tilt keeps vertical motion in the dial plane without nonlinear zoom.
+    x,y=project(angle,0,LIFT)
+    rad=math.radians(angle)
+    return x+length*math.cos(rad),y-TILT*length*math.sin(rad)
 
 LIFT=4
 
@@ -144,11 +151,11 @@ def paint(canvas,label,s,steer,keys,gap=0):
     tint=color(k,m)
     a=steer['angle']
     cx,cy=320,DIAL_Y
-    if a is not None:
-        length=steer.get("needle",26)
-        half_width=6+length*.035
+    length=steer.get("needle",26)
+    if a is not None and length>0:
+        half_width=min(10,6+length*.035,length*.4)
         base=project(a,0,LIFT)
-        tip=project(a,length,LIFT)
+        tip=pointer_tip(a,length)
         if hasattr(type(canvas),'wisp'):
             canvas.wisp(*[v*s for v in (*base,*tip)],half_width*s,tint)
         else:
